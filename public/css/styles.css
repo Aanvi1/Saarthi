@@ -1,0 +1,28 @@
+:root { --bg:#14171a; --panel:#1f2428; --ink:#f4f1e8; --muted:#9aa3ab; --accent:#ffb400; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.5 system-ui, sans-serif; }
+header { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; }
+h1 { margin:0; font-size:1.6rem; }
+main { max-width:640px; margin:0 auto; padding:0 20px 40px; }
+select, input { font:inherit; padding:10px; border-radius:8px; border:2px solid #39424a; background:var(--panel); color:var(--ink); width:100%; }
+header select { width:auto; }
+.chip { display:inline-block; margin:0 0 12px; padding:4px 14px; border-radius:99px; background:var(--panel); color:var(--muted); }
+.chip.listening { background:var(--accent); color:#000; }
+#card { background:var(--panel); border-left:6px solid var(--accent); border-radius:8px; padding:20px; min-height:120px; }
+#card-text { margin:0; font-size:1.5rem; line-height:1.35; }
+.row { display:flex; gap:12px; margin:20px 0; flex-wrap:wrap; }
+button { flex:1; min-height:56px; font:inherit; font-weight:700; border:0; border-radius:8px; background:var(--accent); color:#000; cursor:pointer; }
+button.secondary { background:var(--panel); color:var(--ink); border:2px solid #39424a; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+label { display:block; color:var(--muted); margin-bottom:6px; }
+details { margin-top:24px; color:var(--muted); }
+pre { background:#0c0e10; padding:12px; border-radius:8px; max-height:220px; overflow:auto; font-size:.8rem; white-space:pre-wrap; }
+
+#chat { display:flex; flex-direction:column; gap:8px; margin-top:16px; max-height:260px; overflow:auto; }
+.bubble { max-width:85%; padding:10px 14px; border-radius:14px; font-size:1.05rem; }
+.bubble small { display:block; margin-top:4px; color:inherit; opacity:.7; font-size:.8rem; }
+.bubble.in { align-self:flex-start; background:var(--panel); }
+.bubble.out { align-self:flex-end; background:var(--accent); color:#000; }
+.tick { font-weight:700; }
+button.danger { width:100%; margin-top:12px; background:#c8372d; color:#fff; }
+[hidden] { display:none !important; }
