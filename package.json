@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test",
     "dev": "vite --host localhost --port 3000 --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "build:whisper": "VITE_SAARTHI_STT=whisper vite build"
   },
   "repository": {
     "type": "git",

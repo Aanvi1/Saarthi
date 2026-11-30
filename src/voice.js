@@ -1,16 +1,22 @@
 import { recognitionHints } from './commands.js';
+import { createWhisper } from './whisper.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const locales = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN' };
-export const voiceSupported = Boolean(Recognition);
+export const usesWhisper = import.meta.env?.VITE_SAARTHI_STT === 'whisper';
+export const voiceSupported = usesWhisper
+  ? Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode)
+  : Boolean(Recognition);
 
 export function createVoice({ result, error, level, listening, phase, preview, noMatch }, mobile =
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+  const whisper = usesWhisper ? createWhisper({ result, error, level, listening, phase }) : null;
   let active = false, recognition, restart, speaking = false, generation = 0;
   let context, stream, frame, speechTurn = 0, chimeTimer, speechTimer, biasSupported = true;
 
   function resume(lang, fromTap = false) {
+    if (whisper) { if (!speaking) whisper.resume(); return; }
     clearTimeout(restart);
     if (!active || speaking || recognition) return;
     const begin = () => {
@@ -110,6 +116,7 @@ export function createVoice({ result, error, level, listening, phase, preview, n
 
   async function start(lang, ready) {
     if (!voiceSupported || active) return;
+    if (whisper) return whisper.start(lang, ready);
     active = true;
     const token = ++generation;
     if (mobile) {
@@ -154,6 +161,7 @@ export function createVoice({ result, error, level, listening, phase, preview, n
     speaking = true;
     clearTimeout(restart);
     recognition?.pauseForPrompt();
+    whisper?.pause();
     window.speechSynthesis?.cancel();
     const delay = playChime ? chime() : 0;
     const begin = () => {
@@ -211,6 +219,7 @@ export function createVoice({ result, error, level, listening, phase, preview, n
   }
 
   function stop() {
+    whisper?.stop();
     active = speaking = false;
     generation++;
     speechTurn++;

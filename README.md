@@ -38,3 +38,20 @@ docker compose up --build
 Serve the build in `dist/` from an HTTPS static host for a shared demo. No backend or API key is required. Calls, navigation, message delivery and earnings use demo data. Browser speech may depend on network access, installed voices and OS audio routing. The offline queue retains simulated outgoing messages on this browser when storage is available.
 
 See [the prototype plan](docs/plan.md) and open [the interactive architecture guide](docs/architecture.html) locally.
+
+
+## Whisper phone demo
+
+The HTTPS phone demo uses the multilingual Whisper Small model on the host Mac. The browser captures a short clip after **Start voice**, detects pauses locally, and sends a clip over HTTPS for transcription. The server processes clips in memory. The app keeps its existing spoken read-back, confirmation and cancellation rules. When the server has no calibrated confidence score, new commands ask for confirmation.
+
+Set up with Python 3.12 and Node 22 or later.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/pip install -r server/requirements.txt
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin -o /tmp/ggml-small-q5_1.bin
+npm run build:whisper
+.venv/bin/python server/whisper_http.py --model /tmp/ggml-small-q5_1.bin --port 3001 --cpu
+```
+
+Open localhost for local testing or put the server behind a trusted HTTPS endpoint for phone testing. The static Vite and Docker builds continue to provide the browser-recognition demo. Whisper requires the model host to be reachable, even though the model itself runs locally on the Mac. Cancelled or failed requests do not leave recordings on disk.

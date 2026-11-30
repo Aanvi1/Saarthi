@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createSession } from './session.js';
-import { voiceSupported } from './voice.js';
+import { voiceSupported, usesWhisper } from './voice.js';
 import demo from './demo.json';
 import './styles.css';
 
@@ -57,7 +57,7 @@ function App() {
   return <>
     <header className="top">
       <h1 className="brand"><span aria-hidden="true">◖)))</span> Saarthi</h1>
-      <span className="badge">{view.riding ? 'Riding mode' : 'Rider demo'}</span>
+      <span className="badge">{view.riding ? 'Riding mode' : (usesWhisper ? 'Whisper voice' : 'Rider demo')}</span>
     </header>
     <main>
       <div className="section-top">
@@ -98,6 +98,7 @@ function App() {
       </section>}
       {!view.riding && <>
         <section className="controls panel" aria-label="Stationary controls">
+          {usesWhisper && <p className="muted">Start voice sends short speech clips to this demo’s host for transcription.</p>}
           <label htmlFor="language">Rider language</label>
           <select id="language" disabled={Boolean(view.pending)} value={view.setup ? '' : view.lang} onChange={(event) => session.choose(event.target.value)}>
             <option value="" disabled>Choose language</option>

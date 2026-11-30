@@ -3,7 +3,7 @@ import { buildMessage, extractEta, extractReason } from './reply.js';
 import { rankLandmarks, isAmbiguous, distanceMetres } from './landmarks.js';
 import { localized, phrase, languages } from './phrases.js';
 import demo from './demo.json' with { type: 'json' };
-import { createVoice, voiceSupported } from './voice.js';
+import { createVoice, voiceSupported, usesWhisper } from './voice.js';
 
 const OUTBOX = 'saarthi-outbox';
 const LANGUAGE = 'saarthi-language';
@@ -20,7 +20,7 @@ export function createSession(update) {
   let lang = languages.includes(savedLang) ? savedLang : 'en';
   let setup = !languages.includes(savedLang);
   let customer = demo.customers[0], messageIndex = 0, failures = 0, follow = null;
-  let wakeTimer, sendTimer, onMicReady, recognizerLocale, voiceRun = 0, lastMessage = '', pending = null, noisy = false;
+  let wakeTimer, sendTimer, sendDeadline, onMicReady, recognizerLocale, voiceRun = 0, lastMessage = '', pending = null, noisy = false;
   let queue = readLocal(OUTBOX, []);
   queue = Array.isArray(queue) ? queue.filter((m) => m && typeof m.text === 'string' && typeof m.name === 'string') : [];
   let view = {
@@ -60,13 +60,23 @@ export function createSession(update) {
         'not-allowed': 'Microphone access blocked. Allow it in this site’s browser settings, then tap Start voice.',
         'service-not-allowed': 'This browser blocked its speech recognition service. Check browser or device speech permissions.',
         'audio-capture': 'The browser could not open the microphone. Check the device or headset input.',
+        'transcription-unavailable': 'Whisper did not respond. Tap Start voice to reconnect.',
         network: 'The speech recognition service was unreachable. Check your connection and try again.',
         'language-not-supported': 'This browser does not support speech recognition in the selected language. Try English.',
         'start-failed': 'The browser could not start speech recognition. Reload this page and tap Start voice.',
       };
       set({ card: guidance[code] || 'Speech recognition stopped. Tap Start voice to retry.', status: 'Voice error', voiceError: code });
     },
-    phase(status) { if (!pending) set({ status }); },
+    phase(status) {
+      if (!pending) set({ status });
+      else if (usesWhisper && status === 'Hearing' && sendDeadline) {
+        clearTimeout(sendTimer);
+        const draft = pending;
+        onMicReady = () => {
+          if (pending === draft) sendTimer = setTimeout(send, Math.max(0, sendDeadline - performance.now()));
+        };
+      }
+    },
     preview(heard) { set({ heard, interim: true, status: pending ? 'Sending' : 'Hearing' }); },
     listening(locale) {
       recognizerLocale = locale;
@@ -98,6 +108,7 @@ export function createSession(update) {
     clearTimeout(wakeTimer);
     clearTimeout(sendTimer);
     follow = pending = onMicReady = null;
+    sendDeadline = 0;
     failures = 0;
     voice.stop();
     set({ listening: false, riding: false, level: 0, status: 'Ready', pending: null, preview: null, call: null, choices: [], card: p('stop') });
@@ -204,6 +215,7 @@ export function createSession(update) {
     if (!pending) return;
     const { text, name, translation, endCall } = pending;
     pending = null;
+    sendDeadline = 0;
     const queued = !navigator.onLine;
     const message = { text, name, translation, queued };
     let saved = true;
@@ -219,6 +231,7 @@ export function createSession(update) {
     if (!pending) return;
     clearTimeout(sendTimer);
     pending = null;
+    sendDeadline = 0;
     set({ pending: null });
     say(p('cancelled'));
   }
@@ -250,7 +263,9 @@ export function createSession(update) {
         }
         const draft = pending;
         whenListening(() => {
-          if (pending === draft) sendTimer = setTimeout(send, 3000);
+          if (pending !== draft) return;
+          sendDeadline = performance.now() + 3000;
+          sendTimer = setTimeout(send, 3000);
         });
       },
     });
