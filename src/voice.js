@@ -1,10 +1,12 @@
+import { recognitionHints } from './commands.js';
+
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const locales = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN' };
 export const voiceSupported = Boolean(Recognition);
 
 export function createVoice({ result, error, level, listening }) {
   let active = false, recognition, restart, speaking = false, generation = 0;
-  let context, stream, frame, speechTurn = 0, chimeTimer;
+  let context, stream, frame, speechTurn = 0, chimeTimer, biasSupported = true;
 
   function resume(lang) {
     clearTimeout(restart);
@@ -14,18 +16,42 @@ export function createVoice({ result, error, level, listening }) {
       const rec = new Recognition();
       recognition = rec;
       rec.lang = locales[lang()];
-      rec.onstart = () => { if (active && !speaking) listening(); };
+      rec.continuous = true;
+      rec.maxAlternatives = 3;
+      const Phrase = window.SpeechRecognitionPhrase;
+      if (biasSupported && Phrase && rec.phrases) {
+        try { rec.phrases.push(...recognitionHints.map((text) => new Phrase(text, 2))); }
+        catch { biasSupported = false; }
+      }
+      let paused = false;
+      rec.onaudiostart = () => { if (active && !paused && rec === recognition) listening(rec.lang); };
       rec.onresult = (event) => {
-        if (!active || speaking || rec !== recognition) return;
-        const best = event.results[event.resultIndex][0];
-        result(best.transcript, best.confidence);
+        if (!active || speaking || paused || rec !== recognition) return;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const entry = event.results[i];
+          if (!entry.isFinal || !entry.length) continue;
+          const candidates = Array.from(entry);
+          result(candidates[0].transcript, candidates[0].confidence, candidates.slice(1));
+          if (paused || !active || rec !== recognition) break;
+        }
       };
       rec.onerror = ({ error: code }) => {
-        if (active && !speaking && code !== 'aborted') error(code);
+        if (!active || speaking || paused || rec !== recognition || code === 'aborted') return;
+        if (code === 'phrases-not-supported' && biasSupported) {
+          biasSupported = false;
+          return;
+        }
+        error(code);
       };
       rec.onend = () => {
-        if (recognition === rec) recognition = null;
+        if (recognition !== rec) return;
+        recognition = null;
         resume(lang);
+      };
+      rec.pauseForPrompt = () => {
+        if (paused) return;
+        paused = true;
+        rec.abort();
       };
       try { rec.start(); } catch {
         recognition = null;
@@ -71,7 +97,7 @@ export function createVoice({ result, error, level, listening }) {
     clearTimeout(chimeTimer);
     speaking = true;
     clearTimeout(restart);
-    recognition?.abort();
+    recognition?.pauseForPrompt();
     window.speechSynthesis?.cancel();
     const delay = playChime ? chime() : 0;
     const begin = () => {
@@ -119,7 +145,7 @@ export function createVoice({ result, error, level, listening }) {
     speechTurn++;
     clearTimeout(chimeTimer);
     clearTimeout(restart);
-    recognition?.abort();
+    recognition?.pauseForPrompt();
     window.speechSynthesis?.cancel();
     cancelAnimationFrame(frame);
     stream?.getTracks().forEach((track) => track.stop());

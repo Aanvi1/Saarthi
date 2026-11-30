@@ -114,7 +114,7 @@ function App() {
         </section>
         <details className="panel log">
           <summary>Developer log</summary>
-          <p className="muted">Transcript · Confidence · Language · Intent</p>
+          <p className="muted">Source locale · Transcript · Confidence · Detected language · Intent · Alternatives</p>
           <pre>{view.log.join('\n') || 'Waiting for input.'}</pre>
         </details>
       </>}

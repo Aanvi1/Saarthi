@@ -1,4 +1,4 @@
-import { stripWakeWord, matchIntent, detectLanguage } from './commands.js';
+import { stripWakeWord, matchIntent, detectLanguage, isExactIntent } from './commands.js';
 import { buildMessage, extractEta, extractReason } from './reply.js';
 import { rankLandmarks, isAmbiguous, distanceMetres } from './landmarks.js';
 import { localized, phrase, languages } from './phrases.js';
@@ -20,7 +20,7 @@ export function createSession(update) {
   let lang = languages.includes(savedLang) ? savedLang : 'en';
   let setup = !languages.includes(savedLang);
   let customer = demo.customers[0], messageIndex = 0, failures = 0, follow = null;
-  let wakeTimer, sendTimer, voiceRun = 0, lastSpoken = '', lastMessage = '', pending = null, noisy = false;
+  let wakeTimer, sendTimer, onMicReady, recognizerLocale, voiceRun = 0, lastSpoken = '', lastMessage = '', pending = null, noisy = false;
   let queue = readLocal(OUTBOX, []);
   queue = Array.isArray(queue) ? queue.filter((m) => m && typeof m.text === 'string' && typeof m.name === 'string') : [];
   let view = {
@@ -44,7 +44,13 @@ export function createSession(update) {
       stop();
       say(t('Voice unavailable. Use Test input while parked.', 'आवाज़ उपलब्ध नहीं। रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'குரல் கிடைக்கவில்லை. நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
     },
-    listening() { set({ status: pending ? 'Sending' : 'Listening' }); },
+    listening(locale) {
+      recognizerLocale = locale;
+      set({ status: pending ? 'Sending' : 'Listening' });
+      const ready = onMicReady;
+      onMicReady = null;
+      ready?.();
+    },
     level(value) {
       const level = view.level * 0.85 + value * 0.15;
       if (Math.abs(view.level - level) < 0.003) return;
@@ -68,7 +74,7 @@ export function createSession(update) {
     voiceRun++;
     clearTimeout(wakeTimer);
     clearTimeout(sendTimer);
-    follow = pending = null;
+    follow = pending = onMicReady = null;
     failures = 0;
     voice.stop();
     set({ listening: false, riding: false, level: 0, status: 'Ready', pending: null, preview: null, call: null, card: p('stop') });
@@ -85,7 +91,7 @@ export function createSession(update) {
 
   function start() {
     if (!voiceSupported) return say(t('Use Test input while parked.', 'रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
-    set({ listening: true, status: 'Listening' });
+    set({ listening: true, status: 'Starting' });
     voice.start(currentLang);
     say(setup ? 'Say Kannada, Hindi, Tamil or English.' : p('ready'));
   }
@@ -103,12 +109,19 @@ export function createSession(update) {
     const command = { kind: 'command' };
     follow = command;
     say(p('wake'), { after() {
-      wakeTimer = setTimeout(() => {
-        if (follow !== command) return;
-        follow = null;
-        miss();
-      }, 6000);
+      whenListening(() => {
+        wakeTimer = setTimeout(() => {
+          if (follow !== command) return;
+          follow = null;
+          miss();
+        }, 6000);
+      });
     } });
+  }
+
+  function whenListening(ready) {
+    if (view.listening) onMicReady = ready;
+    else ready();
   }
 
   function incomingMessage() {
@@ -207,7 +220,10 @@ export function createSession(update) {
           say(t('Read-back unavailable. Message cancelled.', 'सुनाना संभव नहीं। संदेश रद्द हुआ।', 'ಓದಲು ಸಾಧ್ಯವಿಲ್ಲ. ಸಂದೇಶ ರದ್ದಾಯಿತು.', 'வாசிக்க முடியவில்லை. செய்தி ரத்தானது.'));
           return;
         }
-        sendTimer = setTimeout(send, 3000);
+        const draft = pending;
+        whenListening(() => {
+          if (pending === draft) sendTimer = setTimeout(send, 3000);
+        });
       },
     });
   }
@@ -267,20 +283,42 @@ export function createSession(update) {
     cancel: ['cancel', 'रद्द करना', 'ರದ್ದುಪಡಿಸಲು', 'ரத்து செய்ய'],
   };
 
-  function transcript(raw, confidence = 1) {
-    const { heardWake, rest } = stripWakeWord(raw);
-    const { intent, fuzzy } = matchIntent(rest);
+  function transcript(raw, confidence = 1, alternatives = []) {
+    let { heardWake, rest } = stripWakeWord(raw);
+    let { intent, fuzzy } = matchIntent(rest);
+    const primary = intent;
+    let recovered = '';
+    // Recover missed commands only while waiting for a new command, never a follow-up answer.
+    if (view.listening && !setup && !follow && !pending &&
+        (!heardWake || (rest && (intent === 'unknown' || fuzzy)))) {
+      const candidates = alternatives.filter((candidate) => candidate.confidence >= 0.6).flatMap((candidate) => {
+        const match = stripWakeWord(candidate.transcript);
+        const parsed = matchIntent(match.rest);
+        if (!match.heardWake || parsed.fuzzy || !Object.hasOwn(actions, parsed.intent) || parsed.intent === 'cancel') return [];
+        if (primary !== 'unknown' && !fuzzy && primary !== parsed.intent) return [];
+        return [{ raw: candidate.transcript, rest: match.rest, intent: parsed.intent }];
+      });
+      if (candidates.length && candidates.every((candidate) => candidate.intent === candidates[0].intent)) {
+        ({ raw: recovered, rest, intent } = candidates[0]);
+        heardWake = true;
+        fuzzy = true;
+      }
+    }
     const detected = detectLanguage(raw).join('+') || '—';
     set({ heard: raw, status: pending ? 'Sending' : 'Heard' });
-    log(`${raw} · ${confidence.toFixed(2)} · ${detected} · ${intent}`);
+    const source = view.listening ? recognizerLocale || 'mic' : 'test';
+    const details = alternatives.map((item) => `${item.transcript} (${item.confidence.toFixed(2)})`).join(' / ');
+    const wake = heardWake ? 'wake heard' : 'no wake';
+    log(`${source} · ${raw} · ${confidence.toFixed(2)} · ${detected} · ${intent} · ${wake}${recovered ? ' · Confirm alternate: ' + recovered : ''}${details ? ' · Alternatives: ' + details : ''}`);
 
     if (pending) {
-      if (intent === 'cancel' && !fuzzy && confidence >= 0.6) cancel();
+      if (isExactIntent(rest, 'cancel') && confidence >= 0.6) cancel();
       else if (heardWake && intent === 'stop_listening' && !fuzzy && confidence >= 0.8) stop();
       return;
     }
-    if (confidence < 0.6) {
+    if (!recovered && confidence < 0.6) {
       if (heardWake || follow || setup) return miss();
+      if (view.listening) set({ status: 'Listening' });
       return;
     }
     const chosen = languageNames[rest.replace(/[.!।]$/u, '')];
@@ -293,17 +331,20 @@ export function createSession(update) {
     }
 
     const turn = follow;
-    if (!heardWake && !turn) return;
+    if (!heardWake && !turn) {
+      if (view.listening) set({ status: 'Listening' });
+      return;
+    }
     if (heardWake && !rest) return wakeWindow();
     clearTimeout(wakeTimer);
     follow = null;
     if (turn && !heardWake) {
       if (turn.kind === 'confirm' || turn.kind === 'pin') {
-        if (intent === 'yes' && !fuzzy) {
+        if (isExactIntent(rest, 'yes')) {
           failures = 0;
           return turn.kind === 'pin' ? setPin(turn.pin) : actions[turn.intent](turn.rest);
         }
-        if (intent === 'no' && !fuzzy) {
+        if (isExactIntent(rest, 'no')) {
           if (turn.kind === 'confirm') return say(p('missed'));
           set({ preview: null });
           follow = { kind: 'nearest' };
@@ -321,7 +362,7 @@ export function createSession(update) {
           ['3', 'three', 'teen', 'mooru', 'moonu', 'तीन', 'ಮೂರು', 'மூன்று'],
         ].findIndex((words) => words.includes(rest.replace(/[.!।]$/u, '')));
         if (turn.kind === 'choose-pin' && number >= 0 && number < 2) return confirmPin(turn.options[number]);
-        if (turn.kind === 'choose-pin' && intent === 'no' && !fuzzy) {
+        if (turn.kind === 'choose-pin' && isExactIntent(rest, 'no')) {
           follow = { kind: 'nearest' };
           return say(p('nearest'));
         }

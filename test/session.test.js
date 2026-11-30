@@ -115,3 +115,11 @@ test('fallback, Tamil digits and stop during a pending quick reply', (context) =
   assert.equal(session.view.pending, null);
   assert.equal(session.view.chat.length, 0);
 });
+
+test('recognizes native-script and segmented wake words with normal speech punctuation', () => {
+  for (const command of ['सारथि शिफ्ट शुरू।', 'Saar thi — start my shift.', 'சார்த்தி: ஷிப்ட் தொடங்கு']) {
+    const session = setup();
+    session.transcript(command);
+    assert.equal(session.view.shift, true, command);
+  }
+});

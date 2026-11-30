@@ -4,11 +4,12 @@ import { test } from 'node:test';
 const sessions = [];
 globalThis.window = {
   SpeechRecognition: class {
-    start() { sessions.push(this); this.onstart(); }
+    start() { sessions.push(this); this.onaudiostart(); }
     abort() { this.onend(); }
-    hear(transcript) {
-      this.onresult({ resultIndex: 0, results: [[{ transcript, confidence: 1 }]] });
-      this.onend();
+    hear(transcript, confidence = 1, alternatives = []) {
+      const entry = [{ transcript, confidence }, ...alternatives];
+      entry.isFinal = true;
+      this.onresult({ resultIndex: 0, results: [entry] });
     }
   },
 };
@@ -35,4 +36,58 @@ test('voice restarts with the selected locale and blocks sends without a spoken 
   const count = sessions.length;
   context.mock.timers.tick(6000);
   assert.equal(sessions.length, count);
+});
+
+test('continuous capture confirms an alternate command and ignores alternate confirmations', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = createSession(() => {});
+  app.transcript('English');
+  app.start();
+  context.mock.timers.tick(120);
+  const rec = sessions.at(-1);
+  assert.equal(rec.continuous, true);
+  assert.equal(rec.maxAlternatives, 3);
+  rec.hear('ambient talk');
+  context.mock.timers.tick(250);
+  assert.equal(sessions.at(-1), rec);
+  assert.equal(app.view.status, 'Listening');
+  rec.hear('Sarti set shirt', 0.52, [{ transcript: 'Saar thi, start my shift', confidence: 0.73 }]);
+  assert.match(app.view.card, /Did you say start shift/);
+  assert.match(app.view.log[0], /en-IN.*0\.52.*Confirm alternate/);
+  assert.equal(app.view.shift, false);
+  context.mock.timers.tick(120);
+  sessions.at(-1).hear('yes no', 0.95, [{ transcript: 'yes', confidence: 0.90 }]);
+  assert.equal(app.view.shift, false);
+  context.mock.timers.tick(120);
+  sessions.at(-1).hear('yes.');
+  assert.equal(app.view.shift, true);
+  app.stop();
+});
+
+test('voice cancellation gets three seconds after the microphone reopens', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.SpeechSynthesisUtterance = class {};
+  window.speechSynthesis = {
+    cancel() {},
+    speak(utterance) { utterance.onend(); },
+  };
+  try {
+    const app = createSession(() => {});
+    app.transcript('English');
+    app.start();
+    context.mock.timers.tick(120);
+    sessions.at(-1).hear('Saarthi — tell customer 5 minutes.');
+    assert.ok(app.view.pending);
+    context.mock.timers.tick(120);
+    context.mock.timers.tick(2999);
+    sessions.at(-1).hear('Cancel.');
+    context.mock.timers.tick(1);
+    assert.equal(app.view.pending, null);
+    assert.equal(app.view.chat.length, 0);
+    assert.match(app.view.card, /Message cancelled/);
+    app.stop();
+  } finally {
+    delete window.speechSynthesis;
+    delete globalThis.SpeechSynthesisUtterance;
+  }
 });

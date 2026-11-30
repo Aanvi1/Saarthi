@@ -25,7 +25,7 @@ Open [localhost:3000](http://localhost:3000). While parked, click **Start voice*
 | Lock touch controls | “Saarthi, riding mode” then **Stop** or “Saarthi, stop listening” to exit |
 | Hear earnings | “Saarthi, how many orders and how much did I earn?” |
 
-You can also say “Saarthi” by itself and give your command within six seconds after the prompt. Follow-up answers, incoming call responses and cancellation can omit the wake word.
+You can also say “Saarthi” by itself and give your command within six seconds after the prompt. Follow-up answers, incoming call responses and cancellation can omit the wake word. The voice cancellation window starts when the microphone reopens after read-back. If a command fails, check **Heard** and **Developer log** for the browser locale, raw transcript, wake-word result, intent and alternatives.
 
 ## Verify and deploy
 

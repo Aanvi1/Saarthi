@@ -52,26 +52,26 @@ button[aria-pressed=true]{background:#c9f782;color:#142016}li{margin:.35rem 0}
 <ul id="files">
 <li><a href="../src/main.jsx">src/main.jsx</a> React screens, typed input, stop control, map and message thread</li>
 <li><a href="../src/session.js">src/session.js</a> Wake window, shift, confirmations, call state, cancellation and outbox</li>
-<li><a href="../src/voice.js">src/voice.js</a> Recognition, synthesis, chime, noise meter and microphone cleanup</li>
-<li><a href="../src/commands.js">src/commands.js</a> Wake words, intent keywords, fuzzy matching and language detection</li>
+<li><a href="../src/voice.js">src/voice.js</a> Continuous recognition, contextual hints, microphone readiness, synthesis and cleanup</li>
+<li><a href="../src/commands.js">src/commands.js</a> Transcript normalization, wake variants, contextual hints, intent matching and language detection</li>
 <li><a href="../src/reply.js">src/reply.js</a> ETA, delay reason and customer message templates</li>
 <li><a href="../src/landmarks.js">src/landmarks.js</a> Token matching, edit distance, ranking and mock distance</li>
 <li><a href="../src/phrases.js">src/phrases.js</a> Spoken phrases in English, Hindi, Kannada and Tamil</li>
 <li><a href="../src/demo.json">src/demo.json</a> Customers, rider position, earnings and fifteen landmarks</li>
 <li><a href="../test/session.test.js">test/session.test.js</a> Conversation and timer regression checks</li>
-<li><a href="../test/voice.test.js">test/voice.test.js</a> Recognition restart and spoken read-back failure checks</li>
+<li><a href="../test/voice.test.js">test/voice.test.js</a> Recognition restart, alternate transcript and cancellation timing checks</li>
 <li><a href="../Dockerfile">Dockerfile</a> Static production build and Nginx serving</li>
 </ul>
 </section>
 <section id="run"><h2>Run and deploy</h2><p><code>npm ci</code> · <code>npm run dev</code> · <code>npm test</code> · <code>npm run build</code></p><p>Serve <code>dist/</code> over HTTPS, or run <code>docker compose up --build</code> on port 3000.</p></section>
-<section id="history"><h2>Change log</h2><p><time datetime="2026-11-30">30 November 2026</time> — Moved the prototype to React and added a managed voice session, localized prompts, mock call and earnings flows, riding controls, and a persistent simulated outbox.</p></section>
-<section><h2>Glossary</h2><dl><dt>Wake window</dt><dd>Six seconds to give a command after saying Saarthi on its own.</dd><dt>Read-back</dt><dd>A spoken preview before committing a reply or setting a pin.</dd><dt>Outbox</dt><dd>Browser-stored simulated replies waiting for connectivity.</dd></dl></section>
+<section id="history"><h2>Change log</h2><p><time datetime="2026-11-30">30 November 2026</time> — Moved the prototype to React and added a managed voice session, localized prompts, mock call and earnings flows, riding controls, and a persistent simulated outbox.</p><p><time datetime="2026-11-30">30 November 2026</time> — Added continuous capture, optional speech hints, safe alternate-transcript recovery, raw transcript diagnostics and wake and cancellation clocks that start at microphone readiness.</p></section>
+<section><h2>Glossary</h2><dl><dt>Wake window</dt><dd>Six seconds to give a command after the wake prompt and microphone restart.</dd><dt>Read-back</dt><dd>A spoken preview before committing a reply or setting a pin.</dd><dt>Outbox</dt><dd>Browser-stored simulated replies waiting for connectivity.</dd></dl></section>
 <script>
 const components = {
   ui: 'The React interface displays session snapshots and forwards typed test input and stationary controls.',
   session: 'The conversation session accepts transcripts, runs the command and confirmation rules, and publishes UI snapshots.',
-  voice: 'Browser recognition and the noise meter provide audio input. Synthesis and a chime provide audio output.',
-  rules: 'Local keywords, fuzzy matches, ETA templates and landmark scoring convert rider speech and fixtures into actions.',
+  voice: 'Continuous browser recognition returns up to three hypotheses. Optional contextual hints improve recognition of product terms. Speech synthesis pauses recognition and the microphone reopens after the prompt.',
+  rules: 'Normalized transcripts, wake variants, ETA templates and landmark scoring convert rider speech and fixtures into actions. A recovered alternate command requires explicit confirmation.',
   data: 'JSON stores demo fixtures. Local browser storage retains language selection and queued demo replies.',
 };
 document.querySelector('#nodes').addEventListener('click', (event) => {
@@ -81,7 +81,7 @@ document.querySelector('#nodes').addEventListener('click', (event) => {
 });
 const flows = {
   shift: ['While parked, grant microphone access and speak a language.', 'Say “Saarthi, shift shuru” or give the command in the six-second wake window.', 'Hear the spoken confirmation and see Shift online.'],
-  reply: ['Speak a wake word, message intent and ETA.', 'Hear the read-back and see the customer-language draft. Say cancel within three seconds after the read-back.', 'See the demo sent tick or an offline queue entry.', 'On reconnect, queued replies receive a simulated sent tick.'],
+  reply: ['Speak a wake word, message intent and ETA.', 'Hear the read-back and see the customer-language draft. Say cancel within three seconds of the microphone reopening after the read-back.', 'See the demo sent tick or an offline queue entry.', 'On reconnect, queued replies receive a simulated sent tick.'],
   pin: ['Hear a seeded message after the chime.', 'Compare ranked landmarks. A close score prompts a first-or-second choice.', 'Confirm the proposed destination by voice. A rejection asks for a new landmark.', 'See the final mock pin and hear the approximate straight-line distance.'],
   call: ['Simulate a call from the current customer.', 'Say answer, or request the four-minute quick reply.', 'End the simulated call by voice, or let the quick-reply countdown finish.'],
   summary: ['Ask how many orders you completed and how much you earned.', 'Hear the fixture order count, total pay and incentive in the rider language.'],
