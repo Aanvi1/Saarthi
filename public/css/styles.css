@@ -37,3 +37,9 @@ button.danger { width:100%; margin-top:12px; background:#c8372d; color:#fff; }
 .dot.rider { background: #4aa3ff; }
 .dot.pin { background: var(--accent); width: 16px; height: 16px; }
 .dot[data-label]::after { content: attr(data-label); position: absolute; left: 14px; top: -4px; white-space: nowrap; font-size: .75rem; color: var(--ink); }
+
+#heard { margin: 0 0 8px; color: var(--muted); font-size: .95rem; min-height: 1.4em; }
+#meter { height: 6px; background: var(--panel); border-radius: 3px; margin-bottom: 12px; overflow: hidden; }
+#meter-bar { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+.check { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.check input { width: auto; }

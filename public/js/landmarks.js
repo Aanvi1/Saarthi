@@ -3,7 +3,7 @@ export const tokens = (text) =>
   text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 // Edit distance, so "tailor" still matches "Tailors".
-function lev(a, b) {
+export function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++)

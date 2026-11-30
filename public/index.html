@@ -19,6 +19,8 @@
 
   <main>
     <p id="status" class="chip">Idle</p>
+    <p id="heard"></p>
+    <div id="meter" title="Noise level"><div id="meter-bar"></div></div>
     <section id="card" aria-live="polite">
       <p id="card-text">Say “Saarthi, shift shuru” to begin.</p>
     </section>
@@ -32,6 +34,7 @@
       <button id="simulate" class="secondary">Simulate customer message</button>
     </div>
 
+    <label class="check"><input type="checkbox" id="sim-noise"> Simulate loud road noise</label>
     <form id="test-form">
       <label for="test-input">Test input (no microphone)</label>
       <input id="test-input" placeholder="Saarthi, call the customer" autocomplete="off">
