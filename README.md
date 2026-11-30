@@ -17,10 +17,10 @@ Open [localhost:3000](http://localhost:3000). While parked, click **Start voice*
 |---|---|
 | Start | “Saarthi, shift shuru” |
 | Hear an update | “Saarthi, demo message” or **Simulate customer message** |
-| Confirm a landmark | “Yes,” “haan,” or “houdu” when prompted |
+| Confirm a landmark | “Yes,” “haan,” “houdu,” or “one” when prompted. Say “no” or “two” to reject. |
 | Reply | “Saarthi, tell customer I’m stuck at the signal, reaching in 5 minutes.” Say “cancel” after the read-back to stop it. |
 | Make a call | “Saarthi, call the customer” then “Saarthi, end call” |
-| Receive a call | “Saarthi, demo call” then “answer” or “quick reply” |
+| Receive a call | “Saarthi, demo call” then “one” to answer, “two” for a quick reply, or “three” to decline |
 | Hear the message again | “Saarthi, repeat” |
 | Lock touch controls | “Saarthi, riding mode” then **Stop** or “Saarthi, stop listening” to exit |
 | Hear earnings | “Saarthi, how many orders and how much did I earn?” |

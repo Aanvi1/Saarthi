@@ -145,3 +145,27 @@ test('the active fallback accepts low-confidence spoken options and repeats a me
   session.transcript('three');
   assert.equal(session.view.card, 'Nothing to repeat.');
 });
+
+test('simulator numbers answer or decline calls and confirm or reject pins', () => {
+  const session = createSession(() => {});
+  session.incomingCall();
+  session.transcript('1', 0.45);
+  assert.equal(session.view.call.status, 'Connected');
+  session.endCall();
+  session.incomingCall();
+  session.transcript('3');
+  assert.equal(session.view.call, null);
+
+  session.message();
+  session.transcript('1', 0.45);
+  assert.equal(session.view.pin?.name, 'Maruthi Temple');
+  session.message();
+  session.transcript('2');
+  assert.match(session.view.card, /Say the nearest landmark again/);
+  assert.equal(session.view.preview, null);
+
+  session.message();
+  assert.deepEqual(session.view.choices, ['Repeat message', 'Reply with ETA']);
+  session.selectOption(0);
+  assert.match(session.view.card, /Customer says: Come to the third floor/);
+});

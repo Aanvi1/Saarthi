@@ -151,3 +151,23 @@ test('a stalled spoken prompt releases recognition instead of leaving the app sp
     delete globalThis.SpeechSynthesisUtterance;
   }
 });
+
+test('silent recognition cycles keep the incoming or landmark prompt available', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = createSession(() => {});
+  app.transcript('English');
+  app.start();
+  context.mock.timers.tick(120);
+  app.message();
+  context.mock.timers.tick(120);
+  for (let i = 0; i < 4; i++) {
+    const rec = sessions.at(-1);
+    rec.onerror({ error: 'no-speech' });
+    rec.onend();
+    context.mock.timers.tick(120);
+  }
+  assert.deepEqual(app.view.choices, ['Confirm pin', 'Reject pin']);
+  sessions.at(-1).hear('one', 0.4);
+  assert.equal(app.view.pin.name, 'Maruthi Temple');
+  app.stop();
+});

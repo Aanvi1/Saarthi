@@ -73,6 +73,9 @@ function App() {
       {(view.listening || view.riding)
         ? <button className="primary stop" onClick={session.stop}>Stop</button>
         : <button className="primary" disabled={!voiceSupported} onClick={session.start}>Start voice</button>}
+      {!view.riding && view.choices.length > 0 && <div className="actions" aria-label="Answer the current prompt">
+        {view.choices.map((label, choice) => <button key={label} onClick={() => session.selectOption(choice)}>{choice + 1}. {label}</button>)}
+      </div>}
       {view.pending && <section className="panel pending" aria-label="Message preview">
         <strong>To {view.pending.name}</strong>
         <p>{view.pending.text}</p>
@@ -82,7 +85,7 @@ function App() {
       {view.call && <section className="panel call" aria-label="Simulated call">
         <p className="muted">{view.call.status} · Simulated call</p>
         <h2>{view.call.name}</h2>
-        {!view.riding && <button disabled={Boolean(view.pending)} onClick={session.endCall}>End call</button>}
+        {!view.riding && view.call.status !== 'Incoming' && <button disabled={Boolean(view.pending)} onClick={session.endCall}>End call</button>}
       </section>}
       <Map pin={view.pin} preview={view.preview} />
       {view.chat.length > 0 && <section className="thread" aria-label="Messages">

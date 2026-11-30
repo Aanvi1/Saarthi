@@ -26,7 +26,7 @@ export function createSession(update) {
   let view = {
     lang, setup, status: 'Ready', listening: false, riding: false, shift: false, level: 0, loud: false,
     card: setup ? 'Choose your language' : phrase('ready', lang), heard: '', interim: false, log: [],
-    chat: queue.map((m) => ({ ...m, queued: true })), pending: null, pin: null, preview: null, call: null,
+    chat: queue.map((m) => ({ ...m, queued: true })), pending: null, pin: null, preview: null, call: null, choices: [],
   };
   function set(patch) { view = { ...view, ...patch }; update(view); }
   function log(value) { set({ log: [value, ...view.log].slice(0, 30) }); }
@@ -36,9 +36,10 @@ export function createSession(update) {
   const voice = createVoice({
     result: transcript,
     error(code) {
-      if (code === 'no-speech' && (pending || !follow || ['command', 'menu'].includes(follow.kind))) return;
+      if (code === 'no-speech' && (promptOptions().length || pending || !follow || follow.kind === 'command')) return;
       log('Speech error · ' + code);
       if (code === 'no-transcript') {
+        if (promptOptions().length) return retryChoice();
         if (!pending && (follow || setup)) miss();
         else if (!pending) set({ status: 'Listening' });
         return;
@@ -67,7 +68,7 @@ export function createSession(update) {
 
   function say(text, { after, short = text, chime = false } = {}) {
     const spoken = view.loud ? short : text;
-    set({ card: spoken, status: pending ? 'Sending' : (view.listening ? 'Speaking' : 'Heard') });
+    set({ card: spoken, choices: promptOptions(), status: pending ? 'Sending' : (view.listening ? 'Speaking' : 'Heard') });
     const turn = ++voiceRun;
     voice.speak(spoken, lang, view.loud, (played) => {
       if (turn !== voiceRun) return;
@@ -83,7 +84,7 @@ export function createSession(update) {
     follow = pending = onMicReady = null;
     failures = 0;
     voice.stop();
-    set({ listening: false, riding: false, level: 0, status: 'Ready', pending: null, preview: null, call: null, card: p('stop') });
+    set({ listening: false, riding: false, level: 0, status: 'Ready', pending: null, preview: null, call: null, choices: [], card: p('stop') });
   }
 
   function choose(code) {
@@ -135,6 +136,7 @@ export function createSession(update) {
 
   function incomingMessage() {
     if (pending) return;
+    failures = 0;
     customer = demo.customers[messageIndex++ % demo.customers.length];
     follow = null;
     set({ preview: null, chat: [...view.chat, { name: customer.name, text: customer.text[lang], incoming: true }] });
@@ -149,9 +151,12 @@ export function createSession(update) {
   function propose(text, retry) {
     const ranked = rankLandmarks(text, demo.landmarks);
     if (!ranked.length) {
-      follow = retry ? { kind: 'nearest' } : null;
-      if (retry) miss();
-      return;
+      if (retry) {
+        follow = { kind: 'nearest' };
+        return miss();
+      }
+      follow = { kind: 'message-options' };
+      return say(t('Say one to repeat the message, or two to reply.', 'संदेश दोहराने के लिए एक, जवाब देने के लिए दो कहें।', 'ಸಂದೇಶವನ್ನು ಮತ್ತೆ ಕೇಳಲು ಒಂದು, ಉತ್ತರಿಸಲು ಎರಡು ಹೇಳಿ.', 'செய்தியை மீண்டும் கேட்க ஒன்று, பதிலளிக்க இரண்டு சொல்லுங்கள்.'));
     }
     const first = ranked[0].landmark;
     if (isAmbiguous(ranked)) {
@@ -164,7 +169,7 @@ export function createSession(update) {
   function confirmPin(pin) {
     follow = { kind: 'pin', pin };
     set({ preview: pin });
-    say(t(`Is it ${pin.ask || 'near ' + pin.name}?`, `क्या यह ${pin.name} के पास है?`, `${pin.name} ಹತ್ತಿರವೇ?`, `${pin.name} அருகிலா?`));
+    say(t(`Is it ${pin.ask || 'near ' + pin.name}? One for yes, two for no.`, `क्या यह ${pin.name} के पास है? हाँ के लिए एक, ना के लिए दो।`, `${pin.name} ಹತ್ತಿರವೇ? ಹೌದಿಗೆ ಒಂದು, ಇಲ್ಲಕ್ಕೆ ಎರಡು.`, `${pin.name} அருகிலா? ஆம் என்றால் ஒன்று, இல்லை என்றால் இரண்டு.`));
   }
 
   function setPin(pin) {
@@ -239,11 +244,12 @@ export function createSession(update) {
 
   function call(incoming) {
     if (pending) return;
+    failures = 0;
     const { name, lang: customerLang } = customer;
     follow = null;
     set({ preview: null, call: { name, lang: customerLang, status: incoming ? 'Incoming' : 'Connected' } });
     if (incoming) {
-      say(t(`${name} calling. Say answer or quick reply.`, `${name} का कॉल। कहें उठाओ या बाद में कॉल।`, `${name} ಕರೆ. ಸ್ವೀಕರಿಸಿ ಅಥವಾ ನಂತರ ಕರೆ ಎಂದು ಹೇಳಿ.`, `${name} அழைப்பு. ஏற்று அல்லது பிறகு அழை என்று சொல்லுங்கள்.`), { chime: true });
+      say(t(`${name} calling. Say one to answer, two for quick reply, or three to decline.`, `${name} का कॉल। उठाने के लिए एक, जवाब के लिए दो, काटने के लिए तीन।`, `${name} ಕರೆ. ಸ್ವೀಕರಿಸಲು ಒಂದು, ಉತ್ತರಕ್ಕೆ ಎರಡು, ತಿರಸ್ಕರಿಸಲು ಮೂರು.`, `${name} அழைப்பு. ஏற்க ஒன்று, பதிலுக்கு இரண்டு, நிராகரிக்க மூன்று.`), { chime: true });
     } else say(t(`Calling ${name}.`, `${name} को कॉल कर रहे हैं।`, `${name} ಅವರಿಗೆ ಕರೆ ಮಾಡಲಾಗುತ್ತಿದೆ.`, `${name} அழைக்கப்படுகிறார்.`));
   }
 
@@ -292,6 +298,45 @@ export function createSession(update) {
     cancel: ['cancel', 'रद्द करना', 'ರದ್ದುಪಡಿಸಲು', 'ரத்து செய்ய'],
   };
 
+  function promptOptions() {
+    if (pending) return [];
+    if (follow?.kind === 'pin') return ['Confirm pin', 'Reject pin'];
+    if (follow?.kind === 'choose-pin') return follow.options.map((option) => option.name);
+    if (follow?.kind === 'menu') return ['Call', 'Message', 'Repeat'];
+    if (follow?.kind === 'message-options') return ['Repeat message', 'Reply with ETA'];
+    if (!follow && view.call?.status === 'Incoming') return ['Answer', 'Quick reply', 'Decline'];
+    return [];
+  }
+
+  function rejectPin() {
+    set({ preview: null });
+    follow = { kind: 'nearest' };
+    say(p('nearest'));
+  }
+
+  function selectOption(choice) {
+    const label = promptOptions()[choice];
+    if (!label) return;
+    const turn = follow;
+    follow = null;
+    failures = 0;
+    log(`Prompt choice · ${choice + 1} · ${label}`);
+    if (turn?.kind === 'pin') return choice === 0 ? setPin(turn.pin) : rejectPin();
+    if (turn?.kind === 'choose-pin') return confirmPin(turn.options[choice]);
+    if (turn?.kind === 'menu') return [actions.call, () => reply(''), actions.repeat][choice]();
+    if (turn?.kind === 'message-options') return choice === 0 ? actions.repeat() : reply('');
+    return [actions.answer, actions.defer, actions.end_call][choice]();
+  }
+
+  function retryChoice() {
+    if (follow?.kind === 'menu' || ++failures >= 3) {
+      stop();
+      return say(p('stop'));
+    }
+    const card = view.card;
+    say(card);
+  }
+
   function transcript(raw, confidence = 1, alternatives = []) {
     let { heardWake, rest } = stripWakeWord(raw);
     let { intent, fuzzy } = matchIntent(rest);
@@ -326,15 +371,19 @@ export function createSession(update) {
       else if (heardWake && intent === 'stop_listening' && !fuzzy && confidence >= 0.8) stop();
       return;
     }
-    if (follow?.kind === 'menu') {
+    const options = promptOptions();
+    if (options.length) {
       const choice = spokenChoice(rest);
-      // Exact menu selections have context even when a short utterance scores poorly.
-      if (choice >= 0) {
-        follow = null;
-        failures = 0;
-        log(`Fallback · ${choice + 1} · ${['call', 'message', 'repeat'][choice]}`);
-        return [actions.call, () => reply(''), actions.repeat][choice]();
+      if (choice >= 0 && choice < options.length) return selectOption(choice);
+      if (follow?.kind === 'pin' || follow?.kind === 'choose-pin') {
+        if (isExactIntent(rest, 'no')) return rejectPin();
+        if (follow.kind === 'pin' && isExactIntent(rest, 'yes')) return selectOption(0);
       }
+      if (!follow && ['answer', 'defer', 'end_call'].includes(intent) && !fuzzy) {
+        if (confidence >= 0.8) return actions[intent]();
+        return ask(intent, rest);
+      }
+      if (!heardWake || choice >= 0) return retryChoice();
     }
     if (!recovered && !unknownConfidence && confidence < 0.6) {
       if (heardWake || follow || setup) return miss();
@@ -343,12 +392,7 @@ export function createSession(update) {
     }
     const chosen = languageNames[rest.replace(/[.!।]$/u, '')];
     if (Object.hasOwn(languageNames, rest.replace(/[.!।]$/u, '')) && (setup || heardWake)) return choose(chosen);
-    if (setup) return say('Say Kannada, Hindi, Tamil or English.');
-
-    if (view.call?.status === 'Incoming' && ['answer', 'defer'].includes(intent) && !fuzzy) {
-      if (confidence >= 0.8) return actions[intent]();
-      return ask(intent, rest);
-    }
+    if (setup && (!follow || follow.kind === 'command')) return say('Say Kannada, Hindi, Tamil or English.');
 
     const turn = follow;
     if (!heardWake && !turn) {
@@ -359,34 +403,17 @@ export function createSession(update) {
     clearTimeout(wakeTimer);
     follow = null;
     if (turn && !heardWake) {
-      if (turn.kind === 'confirm' || turn.kind === 'pin') {
+      if (turn.kind === 'confirm') {
         if (isExactIntent(rest, 'yes')) {
           failures = 0;
-          return turn.kind === 'pin' ? setPin(turn.pin) : actions[turn.intent](turn.rest);
+          return actions[turn.intent](turn.rest);
         }
-        if (isExactIntent(rest, 'no')) {
-          if (turn.kind === 'confirm') return say(p('missed'));
-          set({ preview: null });
-          follow = { kind: 'nearest' };
-          return say(p('nearest'));
-        }
+        if (isExactIntent(rest, 'no')) return say(p('missed'));
         follow = turn;
         return miss();
       }
       if (turn.kind === 'nearest') return propose(rest, true);
       if (turn.kind === 'eta') return reply(rest, turn.reason);
-      if (turn.kind === 'menu' || turn.kind === 'choose-pin') {
-        if (turn.kind === 'choose-pin') {
-          const choice = spokenChoice(rest);
-          if (choice >= 0 && choice < turn.options.length) return confirmPin(turn.options[choice]);
-          if (isExactIntent(rest, 'no')) {
-            follow = { kind: 'nearest' };
-            return say(p('nearest'));
-          }
-        }
-        follow = turn;
-        return miss();
-      }
     }
     if (!Object.hasOwn(actions, intent)) {
       if (turn?.kind === 'command') follow = null;
@@ -406,7 +433,7 @@ export function createSession(update) {
 
   return {
     get view() { return view; }, start, stop, choose, transcript, flush,
-    message: incomingMessage, incomingCall: actions.demo_call, cancel, endCall: actions.end_call,
+    message: incomingMessage, incomingCall: actions.demo_call, cancel, endCall: actions.end_call, selectOption,
     noise(value) { noisy = value; set({ loud: value || view.level > 0.35 }); },
     leave() { voiceRun++; clearTimeout(wakeTimer); clearTimeout(sendTimer); voice.stop(); },
   };
