@@ -1,24 +1,33 @@
 import { speak, listen, speechSupported } from "./speech.js";
 import { stripWakeWord, parseIntent } from "./commands.js";
 import { extractEta, extractReason, buildMessage } from "./reply.js";
-import { customerMessages } from "./data.js";
+import { customerMessages, landmarks, RIDER } from "./data.js";
+import { rankLandmarks, isAmbiguous, distanceMetres, tokens } from "./landmarks.js";
+import { renderMap } from "./map.js";
 
 const CANCEL_WINDOW_MS = 3000;
+const FIRST = ["first", "one", "pehla", "modalu", "ondu"];
+const SECOND = ["second", "two", "doosra", "eradane", "eradu"];
+
 const $ = (id) => document.getElementById(id);
 const state = {
-  online: false, lastSaid: "", failures: 0, msgIndex: 0,
+  online: false, lastSaid: "", failures: 0, msgIndex: 0, sayId: 0,
   current: customerMessages[0], // customer the rider is replying to
   pending: null,                // message waiting out the cancel window
+  pin: null,                    // landmark confirmation in progress
 };
 
 const lang = () => $("lang").value;
 const log = (line) => { $("log").textContent = `${new Date().toLocaleTimeString()} ${line}\n` + $("log").textContent; };
 const setStatus = (text, active = false) => { $("status").textContent = text; $("status").classList.toggle("listening", active); };
+const hasAny = (text, words) => tokens(text).some((t) => words.includes(t));
 
+// onEnd runs only if no newer say() has replaced this one.
 function say(text, onEnd) {
+  const id = ++state.sayId;
   state.lastSaid = text;
   $("card-text").textContent = text;
-  speak(text, lang(), onEnd);
+  speak(text, lang(), () => { if (id === state.sayId && onEnd) onEnd(); });
   log(`SAY: ${text}`);
 }
 
@@ -77,6 +86,74 @@ function cancelPending() {
   say("Cancelled. Message not sent.");
 }
 
+// ---------- Step 2: landmark to pin ----------
+function startPinFlow(text) {
+  const ranked = rankLandmarks(text, landmarks);
+  log(`LANDMARKS: ${ranked.slice(0, 3).map((r) => `${r.landmark.name} ${r.score.toFixed(1)}`).join(", ") || "none"}`);
+  if (ranked.length === 0) return;
+  state.pin = { tries: 0 };
+  proposePin(ranked);
+}
+
+function proposePin(ranked) {
+  const pin = state.pin;
+  if (isAmbiguous(ranked)) {
+    pin.mode = "choose";
+    pin.options = [ranked[0].landmark, ranked[1].landmark];
+    askPin(`First, ${pin.options[0].name}, or second, ${pin.options[1].name}?`);
+  } else {
+    pin.mode = "confirm";
+    pin.candidate = ranked[0].landmark;
+    askPin(`Is it ${pin.candidate.ask || `near ${pin.candidate.name}`}?`);
+  }
+}
+
+function askPin(question) {
+  say(question, () => state.pin && startListening());
+}
+
+function handlePinAnswer(raw, confidence) {
+  const pin = state.pin;
+  const { rest } = stripWakeWord(raw);
+
+  if (pin.mode === "reask") {
+    const ranked = rankLandmarks(rest, landmarks);
+    if (ranked.length === 0) return retryPin("I couldn't find that.");
+    pin.tries = 0;
+    return proposePin(ranked);
+  }
+  if (confidence < 0.6) return retryPin("Didn't catch that.");
+
+  const intent = parseIntent(rest);
+  if (pin.mode === "confirm") {
+    if (intent === "yes") return confirmPin(pin.candidate);
+    if (intent === "no") { pin.mode = "reask"; return askPin("Say the nearest landmark again."); }
+  } else if (pin.mode === "choose") {
+    if (hasAny(rest, FIRST)) return confirmPin(pin.options[0]);
+    if (hasAny(rest, SECOND)) return confirmPin(pin.options[1]);
+    if (intent === "no") { pin.mode = "reask"; return askPin("Say the nearest landmark again."); }
+  }
+  retryPin("Sorry.");
+}
+
+function retryPin(prefix) {
+  const pin = state.pin;
+  if (++pin.tries >= 3) {
+    state.pin = null;
+    return say("No pin set. Please stop safely and tap the screen.");
+  }
+  const hint = pin.mode === "choose" ? "Say first or second."
+    : pin.mode === "reask" ? "Say the nearest landmark." : "Say yes or no.";
+  askPin(`${prefix} ${hint}`);
+}
+
+function confirmPin(landmark) {
+  state.pin = null;
+  const metres = distanceMetres(RIDER, landmark);
+  renderMap($("map"), landmarks, RIDER, landmark);
+  say(`Pin set. Navigation updated, ${metres} metres.`);
+}
+
 // ---------- Voice handling ----------
 function handleTranscript(raw, confidence = 1) {
   log(`HEARD: "${raw}" (confidence ${confidence.toFixed(2)})`);
@@ -86,6 +163,9 @@ function handleTranscript(raw, confidence = 1) {
     if (parseIntent(stripWakeWord(raw).rest) === "cancel") cancelPending();
     return;
   }
+  // While confirming a pin, answers work without the wake word.
+  if (state.pin) return handlePinAnswer(raw, confidence);
+
   if (confidence < 0.6) return handleMisheard();
   state.failures = 0;
 
@@ -116,7 +196,12 @@ function startListening() {
   setStatus("Listening", true);
   listen(lang(), {
     onResult: handleTranscript,
-    onError: (e) => { log(`ERROR: ${e}`); if (!state.pending) handleMisheard(); },
+    onError: (e) => {
+      log(`ERROR: ${e}`);
+      if (state.pending) return;
+      if (state.pin) return retryPin("I heard nothing.");
+      handleMisheard();
+    },
     onEnd: () => setStatus("Idle"),
   });
 }
@@ -124,8 +209,10 @@ function startListening() {
 function simulateMessage() {
   const m = customerMessages[state.msgIndex++ % customerMessages.length];
   state.current = m;
+  state.pin = null;
+  $("map").hidden = true;
   addBubble(`${m.customer}: ${m.text}`, "in");
-  say(`${m.customer} says: ${m.text}`); // TODO (Step 2): landmark matching
+  say(`${m.customer} says: ${m.text}`, () => startPinFlow(m.text));
 }
 
 $("mic").addEventListener("click", startListening);
