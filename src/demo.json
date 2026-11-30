@@ -1,0 +1,171 @@
+{
+  "customers": [
+    {
+      "name": "Priya",
+      "lang": "en",
+      "text": {
+        "en": "Blue gate, behind the temple, call at the gate.",
+        "hi": "मंदिर के पीछे नीला गेट है। गेट पर कॉल करें।",
+        "kn": "ದೇವಸ್ಥಾನದ ಹಿಂದೆ ನೀಲಿ ಗೇಟ್. ಗೇಟ್ ಬಳಿ ಕರೆ ಮಾಡಿ.",
+        "ta": "கோயிலுக்குப் பின்னால் நீல கேட். கேட்டில் அழைக்கவும்."
+      }
+    },
+    {
+      "name": "Arjun",
+      "lang": "kn",
+      "text": {
+        "en": "Behind the banyan tree, left after Raju Tailors.",
+        "hi": "बरगद के पीछे, राजू टेलर्स के बाद बाएँ।",
+        "kn": "ಆಲದ ಮರದ ಹಿಂದೆ, ರಾಜು ಟೈಲರ್ಸ್ ನಂತರ ಎಡಕ್ಕೆ.",
+        "ta": "ஆலமரத்துக்குப் பின்னால், ராஜு டெய்லர்ஸுக்குப் பிறகு இடது பக்கம்."
+      }
+    },
+    {
+      "name": "Meena",
+      "lang": "hi",
+      "text": {
+        "en": "Come to the third floor. The lift is out.",
+        "hi": "तीसरी मंज़िल पर आएँ। लिफ्ट बंद है।",
+        "kn": "ಮೂರನೇ ಮಹಡಿಗೆ ಬನ್ನಿ. ಲಿಫ್ಟ್ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ.",
+        "ta": "மூன்றாவது மாடிக்கு வாருங்கள். லிஃப்ட் வேலை செய்யவில்லை."
+      }
+    }
+  ],
+  "rider": {
+    "lat": 12.934,
+    "lng": 77.623
+  },
+  "landmarks": [
+    {
+      "name": "Raju Tailors",
+      "lat": 12.9363,
+      "lng": 77.6245,
+      "aliases": [],
+      "ask": "the lane after Raju Tailors, near the banyan tree"
+    },
+    {
+      "name": "Raju Tiffins",
+      "lat": 12.9358,
+      "lng": 77.6251,
+      "aliases": [],
+      "ask": "the lane by Raju Tiffins, next to the bus stop"
+    },
+    {
+      "name": "Banyan Tree Circle",
+      "lat": 12.9347,
+      "lng": 77.6233,
+      "aliases": []
+    },
+    {
+      "name": "Maruthi Temple",
+      "lat": 12.9335,
+      "lng": 77.6238,
+      "aliases": [
+        "temple",
+        "mandir",
+        "gudi"
+      ]
+    },
+    {
+      "name": "Sony World Signal",
+      "lat": 12.9366,
+      "lng": 77.6266,
+      "aliases": [
+        "sony signal"
+      ]
+    },
+    {
+      "name": "Jyoti Nivas College",
+      "lat": 12.9292,
+      "lng": 77.6171,
+      "aliases": [
+        "college"
+      ]
+    },
+    {
+      "name": "St Johns Hospital",
+      "lat": 12.9298,
+      "lng": 77.6196,
+      "aliases": [
+        "hospital"
+      ]
+    },
+    {
+      "name": "Koramangala Water Tank",
+      "lat": 12.9341,
+      "lng": 77.6213,
+      "aliases": [
+        "water tank",
+        "overhead tank"
+      ]
+    },
+    {
+      "name": "Third Block Park",
+      "lat": 12.933,
+      "lng": 77.622,
+      "aliases": [
+        "park",
+        "garden"
+      ]
+    },
+    {
+      "name": "Empire Restaurant",
+      "lat": 12.9344,
+      "lng": 77.6262,
+      "aliases": [
+        "restaurant",
+        "hotel"
+      ]
+    },
+    {
+      "name": "SBI Bank",
+      "lat": 12.936,
+      "lng": 77.624,
+      "aliases": [
+        "bank",
+        "atm"
+      ]
+    },
+    {
+      "name": "Apollo Pharmacy",
+      "lat": 12.9322,
+      "lng": 77.6249,
+      "aliases": [
+        "pharmacy",
+        "medical shop"
+      ]
+    },
+    {
+      "name": "Koramangala Flyover",
+      "lat": 12.9371,
+      "lng": 77.6258,
+      "aliases": [
+        "flyover",
+        "bridge"
+      ]
+    },
+    {
+      "name": "Petrol Bunk",
+      "lat": 12.9328,
+      "lng": 77.6268,
+      "aliases": [
+        "petrol",
+        "bunk",
+        "fuel"
+      ]
+    },
+    {
+      "name": "Government School",
+      "lat": 12.931,
+      "lng": 77.623,
+      "aliases": [
+        "school"
+      ]
+    }
+  ],
+  "shift": {
+    "orders": 14,
+    "base": 940,
+    "incentive": 180
+  }
+}

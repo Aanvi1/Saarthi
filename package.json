@@ -1,0 +1,23 @@
+{
+  "name": "saarthi",
+  "version": "1.0.0",
+  "description": "Voice-first co-pilot for delivery riders (web prototype). Speak commands in Kannada, Hindi, Tamil or English. Best in Chrome or Edge.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite --host localhost --port 3000 --strictPort",
+    "build": "vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aanvi1/Saarthi.git"
+  },
+  "type": "module",
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0"
+  },
+  "private": true
+}

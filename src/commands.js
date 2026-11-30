@@ -4,24 +4,32 @@ const WAKE_WORDS = ["saarthi", "sarthi", "saarti", "sarathi", "सारथी",
 
 // Order matters: first match wins. Includes Hindi, Kannada and Tamil words.
 const INTENTS = {
-  start_shift: ["shift shuru", "start shift", "shift start", "शिफ्ट शुरू", "ಶಿಫ್ಟ್ ಶುರು"],
+  end_call: ["end call", "hang up", "कॉल काटो", "ಕರೆ ಮುಗಿಸು", "அழைப்பை முடி"],
+  answer: ["answer", "pick up", "कॉल उठाओ", "उठाओ", "ಕರೆ ಸ್ವೀಕರಿಸು", "ಸ್ವೀಕರಿಸಿ", "அழைப்பை ஏற்று", "ஏற்று"],
+  defer: ["quick reply", "i'm riding", "im riding", "बाद में कॉल", "ನಂತರ ಕರೆ", "பிறகு அழை"],
+  summary: ["how many orders", "shift summary", "earnings", "कमाई", "ಗಳಿಕೆ", "வருமானம்"],
+  riding: ["riding mode", "राइडिंग मोड", "ಸವಾರಿ ಮೋಡ್", "சவாரி முறை"],
+  stop_listening: ["stop listening", "सुनना बंद", "ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸು", "கேட்பதை நிறுத்து"],
+  demo_message: ["simulate customer message", "demo message", "डेमो संदेश", "ಡೆಮೊ ಸಂದೇಶ", "டெமோ செய்தி"],
+  demo_call: ["simulate incoming call", "demo call", "डेमो कॉल", "ಡೆಮೊ ಕರೆ", "டெமோ அழைப்பு"],
+  start_shift: ["shift shuru", "start shift", "shift start", "शिफ्ट शुरू", "ಶಿಫ್ಟ್ ಶುರು", "ஷிப்ட் தொடங்கு"],
   message:     ["tell customer", "tell the customer", "message", "bolo", "heli", "sollu",
                 "बोलो", "मैसेज", "ಹೇಳು", "ಮೆಸೇಜ್", "சொல்லு"],
   call:        ["call", "phone", "kar", "kare", "maadu", "कॉल", "फोन", "ಕರೆ", "ಫೋನ್", "கால்"],
   repeat:      ["repeat", "again", "phir se", "matte", "thirumba", "फिर से", "ಮತ್ತೆ", "மறுபடி"],
-  cancel:      ["cancel", "stop", "ruko", "रुको", "बंद", "ನಿಲ್ಲಿಸು", "நிறுத்து"],
-  yes:         ["yes", "haan", "houdu", "aam", "हाँ", "हां", "ಹೌದು", "ஆம்"],
+  cancel:      ["cancel", "stop", "ruko", "रुको", "कैंसल", "बंद", "ನಿಲ್ಲಿಸು", "ಕ್ಯಾನ್ಸಲ್", "நிறுத்து", "கேன்சல்"],
+  yes:         ["yes", "haan", "houdu", "aam", "हाँ", "हां", "ಹೌದು", "ஆம்", "ok", "okay"],
   no:          ["no", "nahin", "nahi", "illa", "illai", "नहीं", "ಇಲ್ಲ", "இல்லை"],
 };
 
-// Latin words must match whole words ("no" must not match "know").
-const hasWord = (text, w) =>
-  /^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(text) : text.includes(w);
+// Match complete words, including letters and combining marks in Indian scripts.
+const hasWord = (text, word) =>
+  new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${word}(?![\\p{L}\\p{M}\\p{N}])`, "u").test(text);
 
 export function stripWakeWord(text) {
   const t = text.toLowerCase().trim();
-  const w = WAKE_WORDS.find((w) => t.startsWith(w));
-  return { heardWake: Boolean(w), rest: w ? t.slice(w.length).replace(/^[,\s]+/, "") : t };
+  const w = WAKE_WORDS.find((w) => t === w || (t.startsWith(w) && /^[\s,!:।.]/u.test(t.slice(w.length))));
+  return { heardWake: Boolean(w), rest: w ? t.slice(w.length).replace(/^[,!:।.\s]+/, "") : t };
 }
 
 // Exact keyword first. Then a close spelling (accent or misrecognition) counts as a "fuzzy" match.

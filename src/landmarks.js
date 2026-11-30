@@ -1,6 +1,6 @@
 // Step 2: match a customer's words to landmarks.
 export const tokens = (text) =>
-  text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 
 // Edit distance, so "tailor" still matches "Tailors".
 export function lev(a, b) {

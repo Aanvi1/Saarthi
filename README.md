@@ -1,15 +1,40 @@
 # Saarthi
 
-Voice-first co-pilot for delivery riders (web prototype).
-Speak commands in Kannada, Hindi, Tamil or English. Best in Chrome or Edge.
+An audio-first delivery co-pilot for the **Livelihoods and small business** theme. This mobile-first React demo helps riders hear delivery instructions, speak an ETA, confirm a landmark and handle a simulated customer call.
 
 ## Run
-    docker compose up --build
-Open http://localhost:3000. No API keys or .env file needed.
 
-## Structure
-- public/index.html: main screen
-- public/js/speech.js: speech recognition and spoken replies
-- public/js/commands.js: wake word and intent matching
-- public/js/data.js: seed customers, messages, landmarks
-- public/js/app.js: state and voice flow
+Use Node 22.12 or later.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). While parked, click **Start voice** in a browser that supports Web Speech recognition, allow the microphone, then say **Kannada**, **Hindi**, **Tamil** or **English**. Pair a helmet headset through your operating system. You can also enter all commands in **Test input**.
+
+| Demo step | What to say or do |
+|---|---|
+| Start | “Saarthi, shift shuru” |
+| Hear an update | “Saarthi, demo message” or **Simulate customer message** |
+| Confirm a landmark | “Yes,” “haan,” or “houdu” when prompted |
+| Reply | “Saarthi, tell customer I’m stuck at the signal, reaching in 5 minutes.” Say “cancel” after the read-back to stop it. |
+| Make a call | “Saarthi, call the customer” then “Saarthi, end call” |
+| Receive a call | “Saarthi, demo call” then “answer” or “quick reply” |
+| Hear the message again | “Saarthi, repeat” |
+| Lock touch controls | “Saarthi, riding mode” then **Stop** or “Saarthi, stop listening” to exit |
+| Hear earnings | “Saarthi, how many orders and how much did I earn?” |
+
+You can also say “Saarthi” by itself and give your command within six seconds after the prompt. Follow-up answers, incoming call responses and cancellation can omit the wake word.
+
+## Verify and deploy
+
+```sh
+npm test
+npm run build
+docker compose up --build
+```
+
+Serve the build in `dist/` from an HTTPS static host for a shared demo. No backend or API key is required. Calls, navigation, message delivery and earnings use demo data. Browser speech may depend on network access, installed voices and OS audio routing. The offline queue retains simulated outgoing messages on this browser when storage is available.
+
+See [the prototype plan](docs/plan.md) and open [the interactive architecture guide](docs/architecture.html) locally.
