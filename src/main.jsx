@@ -66,6 +66,7 @@ function App() {
       </div>
       <section className="voice-card panel" aria-label="Latest voice prompt">
         <p className="prompt" role="status" lang={view.lang}>{view.card}</p>
+        {view.voiceError && <p className="muted">Browser error · {view.voiceError}</p>}
         {view.heard && <p className="muted transcript">{view.interim ? 'Heard so far' : 'Heard'} · {view.heard}</p>}
         <div className={view.loud ? 'meter loud' : 'meter'} role="meter" aria-label="Road noise" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={Math.round(view.level * 100)}><span style={{ width: `${view.level * 100}%` }} /></div>

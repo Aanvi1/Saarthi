@@ -25,7 +25,7 @@ export function createSession(update) {
   queue = Array.isArray(queue) ? queue.filter((m) => m && typeof m.text === 'string' && typeof m.name === 'string') : [];
   let view = {
     lang, setup, status: 'Ready', listening: false, riding: false, shift: false, level: 0, loud: false,
-    card: setup ? 'Choose your language' : phrase('ready', lang), heard: '', interim: false, log: [],
+    card: setup ? 'Choose your language' : phrase('ready', lang), heard: '', voiceError: '', interim: false, log: [],
     chat: queue.map((m) => ({ ...m, queued: true })), pending: null, pin: null, preview: null, call: null, choices: [],
   };
   function set(patch) { view = { ...view, ...patch }; update(view); }
@@ -56,7 +56,15 @@ export function createSession(update) {
         return miss();
       }
       stop();
-      say(t('Voice unavailable. Use Test input while parked.', 'आवाज़ उपलब्ध नहीं। रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'குரல் கிடைக்கவில்லை. நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
+      const guidance = {
+        'not-allowed': 'Microphone access blocked. Allow it in this site’s browser settings, then tap Start voice.',
+        'service-not-allowed': 'This browser blocked its speech recognition service. Check browser or device speech permissions.',
+        'audio-capture': 'The browser could not open the microphone. Check the device or headset input.',
+        network: 'The speech recognition service was unreachable. Check your connection and try again.',
+        'language-not-supported': 'This browser does not support speech recognition in the selected language. Try English.',
+        'start-failed': 'The browser could not start speech recognition. Reload this page and tap Start voice.',
+      };
+      set({ card: guidance[code] || 'Speech recognition stopped. Tap Start voice to retry.', status: 'Voice error', voiceError: code });
     },
     phase(status) { if (!pending) set({ status }); },
     preview(heard) { set({ heard, interim: true, status: pending ? 'Sending' : 'Hearing' }); },
@@ -108,11 +116,9 @@ export function createSession(update) {
 
   function start() {
     if (!voiceSupported) return say(t('Use Test input while parked.', 'रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
-    set({ listening: true, status: 'Starting' });
-    const turn = voiceRun;
-    voice.start(currentLang, () => {
-      if (turn === voiceRun) say(setup ? 'Say Kannada, Hindi, Tamil or English.' : p('ready'));
-    });
+    const prompt = setup ? 'Say Kannada, Hindi, Tamil or English.' : p('ready');
+    set({ listening: true, status: 'Starting', voiceError: '', card: prompt });
+    voice.start(currentLang, (announce) => { if (announce) say(prompt); });
   }
 
   function miss() {
