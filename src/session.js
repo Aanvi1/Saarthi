@@ -1,4 +1,4 @@
-import { stripWakeWord, matchIntent, detectLanguage, isExactIntent, spokenChoice } from './commands.js';
+import { stripWakeWord, matchIntent, detectLanguage, isExactIntent, spokenChoice, fallbackChoice } from './commands.js';
 import { buildMessage, extractEta, extractReason } from './reply.js';
 import { rankLandmarks, isAmbiguous, distanceMetres } from './landmarks.js';
 import { localized, phrase, languages } from './phrases.js';
@@ -35,6 +35,14 @@ export function createSession(update) {
   const currentLang = () => lang;
   const voice = createVoice({
     result: transcript,
+    noMatch(candidates) {
+      if (follow?.kind !== 'menu') return false;
+      const choice = alternateMenuChoice(candidates);
+      if (choice < 0) return false;
+      log('Speech no-match · ' + candidates.map((candidate) => candidate.transcript).join(' / '));
+      selectOption(choice);
+      return true;
+    },
     error(code) {
       if (code === 'no-speech' && (promptOptions().length || pending || !follow || follow.kind === 'command')) return;
       log('Speech error · ' + code);
@@ -109,9 +117,7 @@ export function createSession(update) {
     if (++failures >= 3) { stop(); return say(p('stop')); }
     if (setup) return say('Say Kannada, Hindi, Tamil or English.');
     if (failures === 1) return say(p('missed'));
-    follow = { kind: 'menu' };
-    set({ preview: null });
-    say(p('menu'));
+    showMenu();
   }
 
   function wakeWindow() {
@@ -254,6 +260,7 @@ export function createSession(update) {
   }
 
   const actions = {
+    help: showMenu,
     start_shift() { set({ shift: true }); say(p('shift')); },
     message: reply,
     repeat() { say(lastMessage || p('repeat')); },
@@ -283,6 +290,7 @@ export function createSession(update) {
   };
 
   const descriptions = {
+    help: ['hear the options', 'विकल्प सुनना', 'ಆಯ್ಕೆಗಳನ್ನು ಕೇಳಲು', 'விருப்பங்களைக் கேட்க'],
     call: ['call the customer', 'ग्राहक को कॉल', 'ಗ್ರಾಹಕರಿಗೆ ಕರೆ', 'வாடிக்கையாளரை அழைக்க'],
     message: ['send a message', 'संदेश भेजना', 'ಸಂದೇಶ ಕಳುಹಿಸಲು', 'செய்தி அனுப்ப'],
     start_shift: ['start shift', 'शिफ्ट शुरू', 'ಶಿಫ್ಟ್ ಶುರು', 'ஷிப்ட் தொடங்கு'],
@@ -297,6 +305,19 @@ export function createSession(update) {
     stop_listening: ['stop listening', 'सुनना बंद', 'ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸಲು', 'கேட்பதை நிறுத்த'],
     cancel: ['cancel', 'रद्द करना', 'ರದ್ದುಪಡಿಸಲು', 'ரத்து செய்ய'],
   };
+
+  function showMenu() {
+    if (pending) return;
+    follow = { kind: 'menu' };
+    set({ preview: null });
+    say(p('menu'));
+  }
+
+  function alternateMenuChoice(candidates) {
+    const choices = new Set(candidates.map((candidate) => fallbackChoice(stripWakeWord(candidate.transcript).rest)));
+    choices.delete(-1);
+    return choices.size === 1 ? choices.values().next().value : -1;
+  }
 
   function promptOptions() {
     if (pending) return [];
@@ -329,12 +350,15 @@ export function createSession(update) {
   }
 
   function retryChoice() {
+    if (follow?.kind === 'menu' && !follow.retried) {
+      follow.retried = true;
+      return say(p('menu'));
+    }
     if (follow?.kind === 'menu' || ++failures >= 3) {
       stop();
       return say(p('stop'));
     }
-    const card = view.card;
-    say(card);
+    say(view.card);
   }
 
   function transcript(raw, confidence = 1, alternatives = []) {
@@ -373,7 +397,8 @@ export function createSession(update) {
     }
     const options = promptOptions();
     if (options.length) {
-      const choice = spokenChoice(rest);
+      let choice = follow?.kind === 'menu' ? fallbackChoice(rest) : spokenChoice(rest);
+      if (choice < 0 && follow?.kind === 'menu') choice = alternateMenuChoice(alternatives);
       if (choice >= 0 && choice < options.length) return selectOption(choice);
       if (follow?.kind === 'pin' || follow?.kind === 'choose-pin') {
         if (isExactIntent(rest, 'no')) return rejectPin();
@@ -433,7 +458,7 @@ export function createSession(update) {
 
   return {
     get view() { return view; }, start, stop, choose, transcript, flush,
-    message: incomingMessage, incomingCall: actions.demo_call, cancel, endCall: actions.end_call, selectOption,
+    showMenu, message: incomingMessage, incomingCall: actions.demo_call, cancel, endCall: actions.end_call, selectOption,
     noise(value) { noisy = value; set({ loud: value || view.level > 0.35 }); },
     leave() { voiceRun++; clearTimeout(wakeTimer); clearTimeout(sendTimer); voice.stop(); },
   };

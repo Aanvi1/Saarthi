@@ -4,7 +4,7 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const locales = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN' };
 export const voiceSupported = Boolean(Recognition);
 
-export function createVoice({ result, error, level, listening, phase, preview }, mobile =
+export function createVoice({ result, error, level, listening, phase, preview, noMatch }, mobile =
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
   let active = false, recognition, restart, speaking = false, generation = 0;
@@ -47,11 +47,12 @@ export function createVoice({ result, error, level, listening, phase, preview },
           error('no-transcript');
         }, 4500);
       };
-      rec.onnomatch = () => {
+      rec.onnomatch = (event) => {
         clearTimeout(finalTimer);
         if (!current() || terminal) return;
         terminal = true;
-        error('no-transcript');
+        const entry = event.results?.[event.resultIndex] ?? event.results?.[0];
+        if (!entry || !noMatch(Array.from(entry))) error('no-transcript');
       };
       rec.onresult = (event) => {
         if (!active || speaking || paused || rec !== recognition) return;
@@ -110,7 +111,8 @@ export function createVoice({ result, error, level, listening, phase, preview },
     active = true;
     const token = ++generation;
     resume(lang);
-    if (!navigator.mediaDevices || !window.AudioContext) return;
+    // Phones use one microphone consumer for the voice session.
+    if (mobile || !navigator.mediaDevices || !window.AudioContext) return;
     if (!context) context = new AudioContext();
     const audio = context;
     audio.resume().catch(() => {});

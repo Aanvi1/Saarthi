@@ -106,6 +106,7 @@ function App() {
             <button disabled={Boolean(view.pending)} onClick={session.message}>Simulate customer message</button>
             <button disabled={Boolean(view.pending)} onClick={session.incomingCall}>Simulate incoming call</button>
           </div>
+          <button disabled={Boolean(view.pending)} onClick={session.showMenu}>Show voice options</button>
           <form onSubmit={submit}>
             <label htmlFor="test">Test input</label>
             <div className="input-row">

@@ -171,3 +171,20 @@ test('silent recognition cycles keep the incoming or landmark prompt available',
   assert.equal(app.view.pin.name, 'Maruthi Temple');
   app.stop();
 });
+
+test('a browser no-match can supply a number for the generic fallback', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = createSession(() => {});
+  app.transcript('English');
+  app.start();
+  context.mock.timers.tick(120);
+  app.showMenu();
+  context.mock.timers.tick(120);
+  sessions.at(-1).onnomatch({});
+  assert.deepEqual(app.view.choices, ['Call', 'Message', 'Repeat']);
+  context.mock.timers.tick(120);
+  sessions.at(-1).onnomatch({ resultIndex: 0, results: [[{ transcript: 'won', confidence: 0.25 }]] });
+  assert.equal(app.view.call.status, 'Connected');
+  assert.match(app.view.log.at(1), /Speech no-match.*won/);
+  app.stop();
+});

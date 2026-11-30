@@ -169,3 +169,14 @@ test('simulator numbers answer or decline calls and confirm or reject pins', () 
   session.selectOption(0);
   assert.match(session.view.card, /Customer says: Come to the third floor/);
 });
+
+test('the generic fallback handles common phone transcriptions', () => {
+  const session = setup();
+  session.transcript('Saarthi, noise', 0.4);
+  session.transcript('Saarthi, noise', 0.4);
+  session.transcript('to', 0.3);
+  assert.match(session.view.card, /How many minutes/);
+  session.transcript('five');
+  assert.match(session.view.pending?.text || '', /5 minutes/);
+  session.cancel();
+});

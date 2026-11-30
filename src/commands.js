@@ -4,6 +4,7 @@ const WAKE_WORDS = ["saarthi", "sarthi", "saarti", "sarathi", "saar thi", "sar t
 
 // Order matters: first match wins. Includes Hindi, Kannada and Tamil words.
 const INTENTS = {
+  help: ["help", "show options", "मदद", "ಸಹಾಯ", "உதவி"],
   end_call: ["end call", "hang up", "कॉल काटो", "ಕರೆ ಮುಗಿಸು", "அழைப்பை முடி"],
   answer: ["answer", "pick up", "कॉल उठाओ", "उठाओ", "ಕರೆ ಸ್ವೀಕರಿಸು", "ಸ್ವೀಕರಿಸಿ", "அழைப்பை ஏற்று", "ஏற்று"],
   defer: ["quick reply", "i'm riding", "im riding", "बाद में कॉल", "ನಂತರ ಕರೆ", "பிறகு அழை"],
@@ -63,6 +64,12 @@ const choices = [
 export function spokenChoice(text) {
   const answer = text.replace(/^(?:option|number|विकल्प|ಆಯ್ಕೆ|விருப்பம்) /u, '');
   return choices.findIndex((words) => words.includes(answer));
+}
+
+const menuHomophones = { won: 0, to: 1, too: 1, tree: 2 };
+export function fallbackChoice(text) {
+  if (Object.hasOwn(menuHomophones, text)) return menuHomophones[text];
+  return spokenChoice(text);
 }
 
 export const recognitionHints = [
