@@ -109,8 +109,10 @@ export function createSession(update) {
   function start() {
     if (!voiceSupported) return say(t('Use Test input while parked.', 'रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
     set({ listening: true, status: 'Starting' });
-    voice.start(currentLang);
-    say(setup ? 'Say Kannada, Hindi, Tamil or English.' : p('ready'));
+    const turn = voiceRun;
+    voice.start(currentLang, () => {
+      if (turn === voiceRun) say(setup ? 'Say Kannada, Hindi, Tamil or English.' : p('ready'));
+    });
   }
 
   function miss() {

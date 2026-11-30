@@ -7,14 +7,14 @@ export const voiceSupported = Boolean(Recognition);
 export function createVoice({ result, error, level, listening, phase, preview, noMatch }, mobile =
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
-  let active = false, recognition, restart, speaking = false, generation = 0;
+  let active = false, priming = false, recognition, restart, speaking = false, generation = 0;
   let context, stream, frame, speechTurn = 0, chimeTimer, speechTimer, biasSupported = true;
 
   function resume(lang) {
     clearTimeout(restart);
-    if (!active || speaking || recognition) return;
+    if (!active || priming || speaking || recognition) return;
     restart = setTimeout(() => {
-      if (!active || speaking || recognition) return;
+      if (!active || priming || speaking || recognition) return;
       const rec = new Recognition();
       recognition = rec;
       rec.lang = locales[lang()];
@@ -106,12 +106,25 @@ export function createVoice({ result, error, level, listening, phase, preview, n
     }, 120);
   }
 
-  async function start(lang) {
+  async function start(lang, ready) {
     if (!voiceSupported || active) return;
     active = true;
     const token = ++generation;
+    const current = () => active && token === generation;
+    if (mobile && navigator.mediaDevices) {
+      priming = true;
+      try {
+        const input = await navigator.mediaDevices.getUserMedia({ audio: true });
+        input.getTracks().forEach((track) => track.stop());
+      } catch (cause) {
+        if (current() && cause.name === 'NotAllowedError') return error('not-allowed');
+        // Let the recognizer try its own capture if the permission probe is unavailable.
+      }
+      if (!current()) return;
+      priming = false;
+    }
+    ready();
     resume(lang);
-    // Phones use one microphone consumer for the voice session.
     if (mobile || !navigator.mediaDevices || !window.AudioContext) return;
     if (!context) context = new AudioContext();
     const audio = context;
@@ -203,7 +216,7 @@ export function createVoice({ result, error, level, listening, phase, preview, n
   }
 
   function stop() {
-    active = speaking = false;
+    active = priming = speaking = false;
     generation++;
     speechTurn++;
     clearTimeout(chimeTimer);

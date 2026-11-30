@@ -188,3 +188,36 @@ test('a browser no-match can supply a number for the generic fallback', (context
   assert.match(app.view.log.at(1), /Speech no-match.*won/);
   app.stop();
 });
+
+test('mobile requests the microphone on Start voice and releases it before recognition', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const originalUA = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  const originalMedia = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  let grant;
+  let stopped = false;
+  Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: { getUserMedia: () => new Promise((resolve) => { grant = resolve; }) },
+    configurable: true,
+  });
+  const app = createSession(() => {});
+  try {
+    const count = sessions.length;
+    app.start();
+    assert.equal(typeof grant, 'function');
+    context.mock.timers.tick(120);
+    assert.equal(sessions.length, count);
+    grant({ getTracks: () => [{ stop() { stopped = true; } }] });
+    await Promise.resolve();
+    assert.equal(stopped, true);
+    context.mock.timers.tick(120);
+    assert.equal(sessions.length, count + 1);
+    assert.equal(app.view.status, 'Listening');
+  } finally {
+    app.stop();
+    if (originalUA) Object.defineProperty(navigator, 'userAgent', originalUA);
+    else delete navigator.userAgent;
+    if (originalMedia) Object.defineProperty(navigator, 'mediaDevices', originalMedia);
+    else delete navigator.mediaDevices;
+  }
+});
