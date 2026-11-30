@@ -4,7 +4,9 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const locales = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN' };
 export const voiceSupported = Boolean(Recognition);
 
-export function createVoice({ result, error, level, listening }) {
+export function createVoice({ result, error, level, listening, phase, preview }, mobile =
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
   let active = false, recognition, restart, speaking = false, generation = 0;
   let context, stream, frame, speechTurn = 0, chimeTimer, biasSupported = true;
 
@@ -16,27 +18,63 @@ export function createVoice({ result, error, level, listening }) {
       const rec = new Recognition();
       recognition = rec;
       rec.lang = locales[lang()];
-      rec.continuous = true;
+      rec.continuous = !mobile;
+      rec.interimResults = true;
       rec.maxAlternatives = 3;
       const Phrase = window.SpeechRecognitionPhrase;
-      if (biasSupported && Phrase && rec.phrases) {
+      if (!mobile && biasSupported && Phrase && rec.phrases) {
         try { rec.phrases.push(...recognitionHints.map((text) => new Phrase(text, 2))); }
         catch { biasSupported = false; }
       }
-      let paused = false;
-      rec.onaudiostart = () => { if (active && !paused && rec === recognition) listening(rec.lang); };
+      let paused = false, heardSpeech = false, terminal = false, finalTimer;
+      const current = () => active && !paused && !speaking && rec === recognition;
+      rec.onaudiostart = () => { if (current()) listening(rec.lang); };
+      rec.onspeechstart = () => {
+        if (!current()) return;
+        clearTimeout(finalTimer);
+        heardSpeech = true;
+        terminal = false;
+        phase('Hearing');
+      };
+      rec.onspeechend = () => {
+        if (!current() || terminal) return;
+        phase('Processing');
+        if (!mobile) return;
+        clearTimeout(finalTimer);
+        finalTimer = setTimeout(() => {
+          if (!current() || terminal) return;
+          rec.pauseForPrompt();
+          error('no-transcript');
+        }, 4500);
+      };
+      rec.onnomatch = () => {
+        clearTimeout(finalTimer);
+        if (!current() || terminal) return;
+        terminal = true;
+        error('no-transcript');
+      };
       rec.onresult = (event) => {
         if (!active || speaking || paused || rec !== recognition) return;
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const entry = event.results[i];
-          if (!entry.isFinal || !entry.length) continue;
+          if (!entry.length) continue;
+          if (!entry.isFinal) {
+            heardSpeech = true;
+            terminal = false;
+            preview(entry[0].transcript);
+            continue;
+          }
+          clearTimeout(finalTimer);
+          terminal = true;
           const candidates = Array.from(entry);
           result(candidates[0].transcript, candidates[0].confidence, candidates.slice(1));
           if (paused || !active || rec !== recognition) break;
         }
       };
       rec.onerror = ({ error: code }) => {
+        clearTimeout(finalTimer);
         if (!active || speaking || paused || rec !== recognition || code === 'aborted') return;
+        terminal = true;
         if (code === 'phrases-not-supported' && biasSupported) {
           biasSupported = false;
           return;
@@ -44,13 +82,17 @@ export function createVoice({ result, error, level, listening }) {
         error(code);
       };
       rec.onend = () => {
+        clearTimeout(finalTimer);
         if (recognition !== rec) return;
+        const missed = current() && heardSpeech && !terminal;
         recognition = null;
+        if (missed) error('no-transcript');
         resume(lang);
       };
       rec.pauseForPrompt = () => {
         if (paused) return;
         paused = true;
+        clearTimeout(finalTimer);
         rec.abort();
       };
       try { rec.start(); } catch {

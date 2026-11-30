@@ -37,6 +37,10 @@ export function createSession(update) {
     result: transcript,
     error(code) {
       log('Speech error · ' + code);
+      if (code === 'no-transcript') {
+        if (!pending) miss();
+        return;
+      }
       if (code === 'no-speech') {
         if (pending || !follow || follow.kind === 'command') return;
         return miss();
@@ -44,6 +48,8 @@ export function createSession(update) {
       stop();
       say(t('Voice unavailable. Use Test input while parked.', 'आवाज़ उपलब्ध नहीं। रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'குரல் கிடைக்கவில்லை. நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
     },
+    phase(status) { if (!pending) set({ status }); },
+    preview(heard) { set({ heard, status: pending ? 'Sending' : 'Hearing' }); },
     listening(locale) {
       recognizerLocale = locale;
       set({ status: pending ? 'Sending' : 'Listening' });
@@ -287,6 +293,7 @@ export function createSession(update) {
     let { heardWake, rest } = stripWakeWord(raw);
     let { intent, fuzzy } = matchIntent(rest);
     const primary = intent;
+    const unknownConfidence = view.listening && confidence === 0;
     let recovered = '';
     // Recover missed commands only while waiting for a new command, never a follow-up answer.
     if (view.listening && !setup && !follow && !pending &&
@@ -309,14 +316,14 @@ export function createSession(update) {
     const source = view.listening ? recognizerLocale || 'mic' : 'test';
     const details = alternatives.map((item) => `${item.transcript} (${item.confidence.toFixed(2)})`).join(' / ');
     const wake = heardWake ? 'wake heard' : 'no wake';
-    log(`${source} · ${raw} · ${confidence.toFixed(2)} · ${detected} · ${intent} · ${wake}${recovered ? ' · Confirm alternate: ' + recovered : ''}${details ? ' · Alternatives: ' + details : ''}`);
+    log(`${source} · ${raw} · ${unknownConfidence ? 'unrated (0)' : confidence.toFixed(2)} · ${detected} · ${intent} · ${wake}${recovered ? ' · Confirm alternate: ' + recovered : ''}${details ? ' · Alternatives: ' + details : ''}`);
 
     if (pending) {
-      if (isExactIntent(rest, 'cancel') && confidence >= 0.6) cancel();
+      if (isExactIntent(rest, 'cancel') && (unknownConfidence || confidence >= 0.6)) cancel();
       else if (heardWake && intent === 'stop_listening' && !fuzzy && confidence >= 0.8) stop();
       return;
     }
-    if (!recovered && confidence < 0.6) {
+    if (!recovered && !unknownConfidence && confidence < 0.6) {
       if (heardWake || follow || setup) return miss();
       if (view.listening) set({ status: 'Listening' });
       return;

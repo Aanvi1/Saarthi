@@ -91,3 +91,43 @@ test('voice cancellation gets three seconds after the microphone reopens', (cont
     delete globalThis.SpeechSynthesisUtterance;
   }
 });
+
+test('mobile captures one utterance, shows interim words and confirms unrated commands', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const ua = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true });
+  const app = createSession(() => {});
+  try {
+    app.start();
+    context.mock.timers.tick(120);
+    assert.equal(sessions.at(-1).continuous, false);
+    sessions.at(-1).hear('English', 0);
+    assert.equal(app.view.setup, false);
+    context.mock.timers.tick(120);
+    const rec = sessions.at(-1);
+    rec.onspeechstart();
+    rec.onresult({ resultIndex: 0, results: [[{ transcript: 'Saarthi, shift shuru' }]] });
+    assert.equal(app.view.heard, 'Saarthi, shift shuru');
+    assert.equal(app.view.shift, false);
+    rec.onspeechend();
+    assert.equal(app.view.status, 'Processing');
+    rec.hear('Saarthi, shift shuru', 0);
+    assert.match(app.view.card, /Did you say start shift/);
+    context.mock.timers.tick(120);
+    sessions.at(-1).hear('yes', 0);
+    assert.equal(app.view.shift, true);
+
+    context.mock.timers.tick(120);
+    const stalled = sessions.at(-1);
+    stalled.onspeechstart();
+    stalled.onspeechend();
+    context.mock.timers.tick(4500);
+    assert.match(app.view.log[0], /no-transcript/);
+    context.mock.timers.tick(120);
+    assert.notEqual(sessions.at(-1), stalled);
+  } finally {
+    app.stop();
+    if (ua) Object.defineProperty(navigator, 'userAgent', ua);
+    else delete navigator.userAgent;
+  }
+});
