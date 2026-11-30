@@ -131,3 +131,23 @@ test('mobile captures one utterance, shows interim words and confirms unrated co
     else delete navigator.userAgent;
   }
 });
+
+test('a stalled spoken prompt releases recognition instead of leaving the app speaking', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.SpeechSynthesisUtterance = class {};
+  window.speechSynthesis = { cancel() {}, speak() {} };
+  const app = createSession(() => {});
+  try {
+    const count = sessions.length;
+    app.start();
+    assert.equal(app.view.status, 'Speaking');
+    context.mock.timers.tick(4500);
+    context.mock.timers.tick(120);
+    assert.equal(sessions.length, count + 1);
+    assert.equal(app.view.status, 'Listening');
+  } finally {
+    app.stop();
+    delete window.speechSynthesis;
+    delete globalThis.SpeechSynthesisUtterance;
+  }
+});

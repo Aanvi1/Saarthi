@@ -1,4 +1,4 @@
-import { stripWakeWord, matchIntent, detectLanguage, isExactIntent } from './commands.js';
+import { stripWakeWord, matchIntent, detectLanguage, isExactIntent, spokenChoice } from './commands.js';
 import { buildMessage, extractEta, extractReason } from './reply.js';
 import { rankLandmarks, isAmbiguous, distanceMetres } from './landmarks.js';
 import { localized, phrase, languages } from './phrases.js';
@@ -20,12 +20,12 @@ export function createSession(update) {
   let lang = languages.includes(savedLang) ? savedLang : 'en';
   let setup = !languages.includes(savedLang);
   let customer = demo.customers[0], messageIndex = 0, failures = 0, follow = null;
-  let wakeTimer, sendTimer, onMicReady, recognizerLocale, voiceRun = 0, lastSpoken = '', lastMessage = '', pending = null, noisy = false;
+  let wakeTimer, sendTimer, onMicReady, recognizerLocale, voiceRun = 0, lastMessage = '', pending = null, noisy = false;
   let queue = readLocal(OUTBOX, []);
   queue = Array.isArray(queue) ? queue.filter((m) => m && typeof m.text === 'string' && typeof m.name === 'string') : [];
   let view = {
     lang, setup, status: 'Ready', listening: false, riding: false, shift: false, level: 0, loud: false,
-    card: setup ? 'Choose your language' : phrase('ready', lang), heard: '', log: [],
+    card: setup ? 'Choose your language' : phrase('ready', lang), heard: '', interim: false, log: [],
     chat: queue.map((m) => ({ ...m, queued: true })), pending: null, pin: null, preview: null, call: null,
   };
   function set(patch) { view = { ...view, ...patch }; update(view); }
@@ -36,20 +36,21 @@ export function createSession(update) {
   const voice = createVoice({
     result: transcript,
     error(code) {
+      if (code === 'no-speech' && (pending || !follow || ['command', 'menu'].includes(follow.kind))) return;
       log('Speech error · ' + code);
       if (code === 'no-transcript') {
-        if (!pending) miss();
+        if (!pending && (follow || setup)) miss();
+        else if (!pending) set({ status: 'Listening' });
         return;
       }
       if (code === 'no-speech') {
-        if (pending || !follow || follow.kind === 'command') return;
         return miss();
       }
       stop();
       say(t('Voice unavailable. Use Test input while parked.', 'आवाज़ उपलब्ध नहीं। रुककर टेस्ट इनपुट इस्तेमाल करें।', 'ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ನಿಲ್ಲಿಸಿ ಟೆಸ್ಟ್ ಇನ್‌ಪುಟ್ ಬಳಸಿ.', 'குரல் கிடைக்கவில்லை. நிறுத்திய பின் சோதனை உள்ளீட்டைப் பயன்படுத்துங்கள்.'));
     },
     phase(status) { if (!pending) set({ status }); },
-    preview(heard) { set({ heard, status: pending ? 'Sending' : 'Hearing' }); },
+    preview(heard) { set({ heard, interim: true, status: pending ? 'Sending' : 'Hearing' }); },
     listening(locale) {
       recognizerLocale = locale;
       set({ status: pending ? 'Sending' : 'Listening' });
@@ -66,8 +67,7 @@ export function createSession(update) {
 
   function say(text, { after, short = text, chime = false } = {}) {
     const spoken = view.loud ? short : text;
-    lastSpoken = spoken;
-    set({ card: spoken, status: pending ? 'Sending' : 'Heard' });
+    set({ card: spoken, status: pending ? 'Sending' : (view.listening ? 'Speaking' : 'Heard') });
     const turn = ++voiceRun;
     voice.speak(spoken, lang, view.loud, (played) => {
       if (turn !== voiceRun) return;
@@ -90,6 +90,8 @@ export function createSession(update) {
     if (pending) return;
     lang = code;
     setup = false;
+    failures = 0;
+    follow = null;
     writeLocal(LANGUAGE, code);
     set({ lang, setup });
     say(p('ready'));
@@ -104,6 +106,7 @@ export function createSession(update) {
 
   function miss() {
     if (++failures >= 3) { stop(); return say(p('stop')); }
+    if (setup) return say('Say Kannada, Hindi, Tamil or English.');
     if (failures === 1) return say(p('missed'));
     follow = { kind: 'menu' };
     set({ preview: null });
@@ -247,7 +250,7 @@ export function createSession(update) {
   const actions = {
     start_shift() { set({ shift: true }); say(p('shift')); },
     message: reply,
-    repeat() { say(lastMessage || lastSpoken || p('repeat')); },
+    repeat() { say(lastMessage || p('repeat')); },
     call() { call(false); },
     demo_call() { call(true); },
     demo_message: incomingMessage,
@@ -312,7 +315,7 @@ export function createSession(update) {
       }
     }
     const detected = detectLanguage(raw).join('+') || '—';
-    set({ heard: raw, status: pending ? 'Sending' : 'Heard' });
+    set({ heard: raw, interim: false, status: pending ? 'Sending' : 'Heard' });
     const source = view.listening ? recognizerLocale || 'mic' : 'test';
     const details = alternatives.map((item) => `${item.transcript} (${item.confidence.toFixed(2)})`).join(' / ');
     const wake = heardWake ? 'wake heard' : 'no wake';
@@ -322,6 +325,16 @@ export function createSession(update) {
       if (isExactIntent(rest, 'cancel') && (unknownConfidence || confidence >= 0.6)) cancel();
       else if (heardWake && intent === 'stop_listening' && !fuzzy && confidence >= 0.8) stop();
       return;
+    }
+    if (follow?.kind === 'menu') {
+      const choice = spokenChoice(rest);
+      // Exact menu selections have context even when a short utterance scores poorly.
+      if (choice >= 0) {
+        follow = null;
+        failures = 0;
+        log(`Fallback · ${choice + 1} · ${['call', 'message', 'repeat'][choice]}`);
+        return [actions.call, () => reply(''), actions.repeat][choice]();
+      }
     }
     if (!recovered && !unknownConfidence && confidence < 0.6) {
       if (heardWake || follow || setup) return miss();
@@ -363,19 +376,13 @@ export function createSession(update) {
       if (turn.kind === 'nearest') return propose(rest, true);
       if (turn.kind === 'eta') return reply(rest, turn.reason);
       if (turn.kind === 'menu' || turn.kind === 'choose-pin') {
-        const number = [
-          ['1', 'one', 'first', 'ek', 'ondu', 'onnu', 'एक', 'पहला', 'ಒಂದು', 'ಮೊದಲನೆಯದು', 'ஒன்று', 'முதலாவது'],
-          ['2', 'two', 'second', 'do', 'eradu', 'rendu', 'दो', 'दूसरा', 'ಎರಡು', 'ಎರಡನೆಯದು', 'இரண்டு', 'இரண்டாவது'],
-          ['3', 'three', 'teen', 'mooru', 'moonu', 'तीन', 'ಮೂರು', 'மூன்று'],
-        ].findIndex((words) => words.includes(rest.replace(/[.!।]$/u, '')));
-        if (turn.kind === 'choose-pin' && number >= 0 && number < 2) return confirmPin(turn.options[number]);
-        if (turn.kind === 'choose-pin' && isExactIntent(rest, 'no')) {
-          follow = { kind: 'nearest' };
-          return say(p('nearest'));
-        }
-        if (turn.kind === 'menu' && number >= 0) {
-          failures = 0;
-          return [actions.call, () => reply(''), actions.repeat][number]();
+        if (turn.kind === 'choose-pin') {
+          const choice = spokenChoice(rest);
+          if (choice >= 0 && choice < turn.options.length) return confirmPin(turn.options[choice]);
+          if (isExactIntent(rest, 'no')) {
+            follow = { kind: 'nearest' };
+            return say(p('nearest'));
+          }
         }
         follow = turn;
         return miss();

@@ -123,3 +123,25 @@ test('recognizes native-script and segmented wake words with normal speech punct
     assert.equal(session.view.shift, true, command);
   }
 });
+
+test('the active fallback accepts low-confidence spoken options and repeats a message, not the menu', () => {
+  for (const [choice, expected] of [
+    ['one', /Calling Priya/],
+    ['option २', /How many minutes/],
+    ['Saarthi, number three', /Customer says: Blue gate/],
+  ]) {
+    const session = setup();
+    session.message();
+    session.transcript('yes');
+    session.transcript('Saarthi, noise', 0.4);
+    session.transcript('Saarthi, noise', 0.4);
+    assert.match(session.view.card, /Say one to call/);
+    session.transcript(choice, 0.45);
+    assert.match(session.view.card, expected, choice);
+  }
+  const session = setup();
+  session.transcript('Saarthi, noise', 0.4);
+  session.transcript('Saarthi, noise', 0.4);
+  session.transcript('three');
+  assert.equal(session.view.card, 'Nothing to repeat.');
+});

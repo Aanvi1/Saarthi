@@ -8,7 +8,7 @@ export function createVoice({ result, error, level, listening, phase, preview },
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
   let active = false, recognition, restart, speaking = false, generation = 0;
-  let context, stream, frame, speechTurn = 0, chimeTimer, biasSupported = true;
+  let context, stream, frame, speechTurn = 0, chimeTimer, speechTimer, biasSupported = true;
 
   function resume(lang) {
     clearTimeout(restart);
@@ -66,7 +66,10 @@ export function createVoice({ result, error, level, listening, phase, preview },
           }
           clearTimeout(finalTimer);
           terminal = true;
-          const candidates = Array.from(entry);
+          const candidates = Array.from(entry, (candidate) => ({
+            transcript: candidate.transcript,
+            confidence: Number.isFinite(candidate.confidence) ? candidate.confidence : 0,
+          }));
           result(candidates[0].transcript, candidates[0].confidence, candidates.slice(1));
           if (paused || !active || rec !== recognition) break;
         }
@@ -137,6 +140,7 @@ export function createVoice({ result, error, level, listening, phase, preview },
   function speak(text, lang, noisy, done, playChime) {
     const turn = ++speechTurn;
     clearTimeout(chimeTimer);
+    clearTimeout(speechTimer);
     speaking = true;
     clearTimeout(restart);
     recognition?.pauseForPrompt();
@@ -152,6 +156,7 @@ export function createVoice({ result, error, level, listening, phase, preview },
       const finish = (played) => {
         if (complete || turn !== speechTurn) return;
         complete = true;
+        clearTimeout(speechTimer);
         speaking = false;
         done(played);
       };
@@ -159,8 +164,22 @@ export function createVoice({ result, error, level, listening, phase, preview },
       utterance.lang = locales[lang];
       utterance.rate = noisy ? 0.76 : 0.85;
       utterance.volume = noisy ? 1 : 0.85;
+      const waitForSpeech = (limit) => {
+        clearTimeout(speechTimer);
+        speechTimer = setTimeout(() => {
+          if (complete || turn !== speechTurn) return;
+          complete = true;
+          window.speechSynthesis.cancel();
+          complete = false;
+          finish(false);
+        }, limit);
+      };
+      utterance.onstart = () => {
+        if (!complete && turn === speechTurn) waitForSpeech(20000);
+      };
       utterance.onend = () => finish(true);
       utterance.onerror = () => finish(false);
+      waitForSpeech(4500);
       window.speechSynthesis.speak(utterance);
     };
     if (delay) chimeTimer = setTimeout(begin, delay);
@@ -186,6 +205,7 @@ export function createVoice({ result, error, level, listening, phase, preview },
     generation++;
     speechTurn++;
     clearTimeout(chimeTimer);
+    clearTimeout(speechTimer);
     clearTimeout(restart);
     recognition?.pauseForPrompt();
     window.speechSynthesis?.cancel();

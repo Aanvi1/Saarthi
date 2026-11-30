@@ -54,6 +54,17 @@ export function matchIntent(text) {
 
 export const isExactIntent = (text, intent) => INTENTS[intent].includes(text);
 
+const choices = [
+  ['1', '१', '೧', '௧', 'one', 'first', 'ek', 'ondu', 'onnu', 'एक', 'पहला', 'ಒಂದು', 'ಮೊದಲನೆಯದು', 'ஒன்று', 'முதலாவது'],
+  ['2', '२', '೨', '௨', 'two', 'second', 'do', 'eradu', 'rendu', 'दो', 'दूसरा', 'ಎರಡು', 'ಎರಡನೆಯದು', 'இரண்டு', 'இரண்டாவது'],
+  ['3', '३', '೩', '௩', 'three', 'third', 'teen', 'mooru', 'moonu', 'तीन', 'तीसरा', 'ಮೂರು', 'மூன்று'],
+];
+
+export function spokenChoice(text) {
+  const answer = text.replace(/^(?:option|number|विकल्प|ಆಯ್ಕೆ|விருப்பம்) /u, '');
+  return choices.findIndex((words) => words.includes(answer));
+}
+
 export const recognitionHints = [
   'Saarthi', 'सारथी', 'ಸಾರಥಿ', 'சாரதி', 'shift shuru', 'call the customer',
   'tell customer', 'five minutes', 'cancel', 'repeat', 'Kannada', 'Hindi', 'Tamil', 'English',
